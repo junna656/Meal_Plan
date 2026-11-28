@@ -25,7 +25,8 @@ STORE = DATA / "store.json"
 OPTIONS = DATA / "options.json"
 SEED = Path(__file__).parent / "seed.json"
 PORT = int(os.environ.get("PORT", "8099"))
-TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
+HOST = os.environ.get("HOST", "0.0.0.0")
+TOKEN = os.environ.get("SUPERVISOR_TOKEN") or os.environ.get("HA_TOKEN", "")
 if not TOKEN:
     try:  # s6-overlay legt die Container-Umgebung hier ab
         TOKEN = Path("/run/s6/container_environment/SUPERVISOR_TOKEN").read_text().strip()
@@ -39,7 +40,10 @@ lock = threading.Lock()
 try:
     TZ = ZoneInfo(os.environ.get("TZ") or "Europe/Berlin")
 except Exception:
-    TZ = ZoneInfo("Europe/Berlin")
+    try:
+        TZ = ZoneInfo("Europe/Berlin")
+    except Exception:  # z. B. Windows ohne tzdata-Paket: lokale Zeitzone des Rechners
+        TZ = datetime.now().astimezone().tzinfo
 
 
 def deadline(week_id):
@@ -430,6 +434,14 @@ def fetch_recipe(url):
     return {"title": title, "text": text[:15000], "structured": False}
 
 
+STATIC = {
+    "/manifest.webmanifest": ("application/manifest+json", "manifest.webmanifest"),
+    "/icon.svg": ("image/svg+xml", "icon.svg"),
+    "/icon-192.png": ("image/png", "icon-192.png"),
+    "/icon-512.png": ("image/png", "icon-512.png"),
+}
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "Mahlzeit/1.0"
 
@@ -465,6 +477,15 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
+        elif url.path in STATIC:
+            ctype, fname = STATIC[url.path]
+            data = (WWW / fname).read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Cache-Control", "max-age=86400")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
         elif url.path == "/api/config":
             o = load_options()
             self.send_json({
@@ -474,7 +495,8 @@ class Handler(BaseHTTPRequestHandler):
                 "feste": o.get("feste_abende", []),
                 "todo": bool(o.get("einkaufsliste")) and bool(TOKEN),
                 "ki": bool(o.get("ki_entity")) and bool(TOKEN),
-                "user": self.headers.get("X-Remote-User-Display-Name") or self.headers.get("X-Remote-User-Name") or "",
+                "user": self.headers.get("X-Remote-User-Display-Name") or self.headers.get("X-Remote-User-Name")
+                or os.environ.get("MAHLZEIT_USER", ""),
             })
         elif url.path == "/api/state":
             q = parse_qs(url.query)
@@ -545,4 +567,4 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     print(f"Mahlzeit-Planer läuft auf Port {PORT} (HA-Zugriff: {'ja' if TOKEN else 'nein'})", flush=True)
     threading.Thread(target=scheduler, daemon=True).start()
-    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+    ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()

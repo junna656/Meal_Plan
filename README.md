@@ -16,6 +16,10 @@ Alle Daten bleiben bei dir in Home Assistant (`/data/store.json` der App, in Bac
 2. „Mahlzeit-Planer“ installieren und starten, „In Seitenleiste anzeigen“ einschalten.
 3. Im Reiter **Konfiguration** die Personen eintragen.
 
+## Desktop-Version zum Ausprobieren
+
+Die App läuft auch ohne Home Assistant auf dem Rechner (Python 3.9+): `desktop/start.py` starten bzw. die Startdatei für Windows oder Mac doppelklicken. Details in [desktop/LIESMICH.md](desktop/LIESMICH.md).
+
 ## Muster
 
 `muster` sagt, wann jemand mitisst. Mehrere Regeln mit `;` trennen:

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.12.0
+- Desktop-Version: `desktop/start.py` (bzw. die Startdateien für Windows und Mac) startet die App lokal unter http://localhost:8765, mit eigenen Daten in `desktop/daten/`. Optional mit Home-Assistant-Token für KI und Einkaufsliste; Samstags-Versand bleibt dort aus.
+- Web-App-Manifest und App-Symbol: Lässt sich in Chrome/Edge als App-Fenster installieren.
+- Server: Adresse per `HOST`, Token auch per `HA_TOKEN`, Zeitzone fällt ohne tzdata auf die Rechnerzeit zurück.
+
 ## 1.11.0
 - Einkaufsliste für den Samstagseinkauf deckt Samstag und Sonntag der laufenden Woche plus Montag bis Mittwoch der neuen Planwoche ab; Donnerstag und Freitag kommen auf keine Liste (frisch unter der Woche). Gilt im Einkauf-Tab, beim Knopf „In HA-Einkaufsliste“ und beim Samstags-Versand.
 - Samstags-Push listet den Plan von Samstag bis Mittwoch.
