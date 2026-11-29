@@ -444,9 +444,10 @@ function openRecipe(r){
   $('#rf').innerHTML=`<h2 style="margin-top:0">${r.id?'Rezept bearbeiten':'Neues Rezept'}</h2>${r.id&&usage?`<p class="rstat">${useText(r.id).join(' · ')}${useOf(r.id).last?` (${pDate(useOf(r.id).last).toLocaleDateString('de-DE',{day:'numeric',month:'short',year:'numeric'})})`:''}</p>`:''}
   ${ki?`<label for="rl">Rezept aus Link übernehmen</label><div class="row"><input id="rl" type="url" inputmode="url" placeholder="https://www.chefkoch.de/rezepte/…" value="${esc(r.src||'')}" style="flex:1 1 200px"><button type="button" class="pri" id="linkfill">Holen</button></div>
   <p class="meta" id="linkstat" style="margin:6px 0 0">${r.src&&/^https:\/\//.test(r.src)?`<a href="${esc(r.src)}" target="_blank" rel="noopener" style="color:var(--tom)">Original-Rezept öffnen</a>`:'Link einfügen – die KI übernimmt Zutaten und Zubereitung, umgerechnet auf eine Portion.'}</p>
-  <details style="margin-top:8px"${r.id?'':' open'}><summary class="meta">Rezepttext einfügen (z. B. aus Instagram, TikTok, WhatsApp)</summary>
+  <details style="margin-top:8px"${r.id?'':' open'}><summary class="meta">Rezepttext oder Screenshots einfügen (z. B. aus Instagram, TikTok, WhatsApp)</summary>
   <textarea id="rtx" placeholder="Beschreibung oder Rezept kopieren und hier einfügen" aria-label="Rezepttext" style="width:100%;min-height:90px;margin-top:6px"></textarea>
-  <div class="row"><button type="button" class="pri" id="textfill">Text übernehmen</button><span class="meta">Den Link oben kannst du zusätzlich als Quelle eintragen.</span></div></details>`:''}
+  <div class="row" style="margin:6px 0"><button type="button" id="rimgb"><i class="ti ti-photo" aria-hidden="true"></i> Screenshots wählen</button><input id="rimg" type="file" accept="image/*" multiple hidden><span class="meta" id="rimgstat">Bis zu 6 Bilder, z. B. Zutatenliste aus dem Video.</span></div>
+  <div class="row"><button type="button" class="pri" id="textfill">Übernehmen</button><span class="meta">Den Link oben kannst du zusätzlich als Quelle eintragen.</span></div></details>`:''}
   <label for="rn">Name</label><input id="rn" required value="${esc(r.name)}" style="width:100%">
   ${ki?'<div class="row" style="margin-top:8px"><button type="button" class="pri" id="kifill">Mit KI ausfüllen</button><span class="meta" id="kistat">Titel eingeben, dann ausfüllen lassen.</span></div>':''}
   <label for="rt">Schlagwörter (mit Komma)</label><input id="rt" value="${esc((r.tags||[]).join(', '))}" style="width:100%">
@@ -458,7 +459,7 @@ function openRecipe(r){
   <p class="meta">Änderungen landen im Formular – gespeichert wird erst mit „Speichern“.</p>`:''}
   <div class="bar"><button class="pri" type="submit">Speichern</button><button type="button" id="cancel">Abbrechen</button>${r.id?'<button type="button" id="rdel" style="margin-left:auto;color:var(--tom)">Löschen</button>':''}</div>
   <p class="warn" id="rdelq" hidden>Wirklich löschen? <button type="button" id="rdelyes">Ja, löschen</button></p>`;
-  chat=[];$('#rf').dataset.view='';$('#rf').dataset.id=r.id;$('#rf').dataset.src=r.src||'';$('#ov').classList.add('on');$('#rn').focus()}
+  chat=[];shots=[];$('#rf').dataset.view='';$('#rf').dataset.id=r.id;$('#rf').dataset.src=r.src||'';$('#ov').classList.add('on');$('#rn').focus()}
 // Leseansicht: erst ansehen, Bearbeiten über eigenen Knopf
 let vAll=LS('vall','')==='1',vCtx=null,vDay=true;
 // ctx: {k} = aus der Wochenansicht geöffnet, Mengen für die Leute an diesem Abend
@@ -494,7 +495,7 @@ function clean(x){if(!x||typeof x!=='object')return null;const ing=(Array.isArra
   const name=String(x.name||'').slice(0,80);return name&&ing.length?{name,why:String(x.why||'').slice(0,200),tags:(Array.isArray(x.tags)?x.tags:[]).map(t=>String(t).slice(0,20)).slice(0,4),steps:String(x.steps||'').slice(0,1500),ing}:null}
 const sErr=e=>'Das hat nicht geklappt: '+(e?.message||'bitte nochmal versuchen.');
 function parseJSON(t){t=String(t||'');const f=t.match(/```(?:json)?\s*([\s\S]*?)```/);if(f)t=f[1];try{return JSON.parse(t)}catch(_){}const a=Math.min(...['{','['].map(c=>{const i=t.indexOf(c);return i<0?1e9:i})),b=Math.max(t.lastIndexOf('}'),t.lastIndexOf(']'));if(a<b)try{return JSON.parse(t.slice(a,b+1))}catch(_){}throw new Error('Antwort war kein gültiges JSON')}
-const kiJson=async p=>parseJSON((await api('POST','api/ki',{prompt:p})).text);
+const kiJson=async(p,images)=>parseJSON((await api('POST','api/ki',images?.length?{prompt:p,images}:{prompt:p})).text);
 async function getIdeas(){if(!ki||busy)return;busy=true;ideaMsg='';render();
   try{const have=recipes.map(r=>r.name).join('; ')||'keine',wish=wishes.filter(w=>!w.done).map(w=>w.text).join('; ')||'keine';
     const res=await kiJson(`${RULES()}\nSchon vorhandene Rezepte (nicht wiederholen): ${have}\nOffene Wünsche: ${wish}\nSchlage 3 neue Abendessen vor, mindestens 2 komplett vegetarisch. Antworte nur mit einem JSON-Array aus 3 Objekten dieser Form: ${FMT}`);
@@ -516,10 +517,18 @@ async function chatSend(b){const inp=$('#chatin'),t=inp.value.trim();if(!t)retur
   catch(e){chat.push({role:'ai',text:sErr(e)})}
   finally{b.disabled=false;renderChat()}}
 const TAKE=(src,txt)=>`${RULES()}\nHier ist ein Rezept ${src}. Übernimm es möglichst originalgetreu auf Deutsch (Name, Zutaten, Zubereitung als kurze nummerierte Schritte). Rechne alle Mengen auf EINE Erwachsenenportion um (Portionenzahl im Text beachten, sonst sinnvoll schätzen). Zutaten ohne Menge sinnvoll schätzen. Wenn das Gericht Fleisch oder Fisch enthält, ergänze eine passende "veg"-Ersatzzutat. Gib 1–3 kurze Schlagwörter.\n\nRezepttext:\n${txt}\n\nAntworte nur mit einem JSON-Objekt dieser Form: ${FMT}`;
-async function takeRecipe(prompt,st){st.textContent='Die KI übernimmt das Rezept …';
-  const x=clean(await kiJson(prompt));
+async function takeRecipe(prompt,st,images){st.textContent=images?.length?'Die KI liest die Screenshots …':'Die KI übernimmt das Rezept …';
+  const x=clean(await kiJson(prompt,images));
   if(!x)throw new Error('Kein brauchbares Rezept erkannt');if(!$('#ov').classList.contains('on'))return;
   fillForm(x);st.textContent='Fertig – bitte prüfen und speichern.'}
+let shots=[];
+const shrink=f=>new Promise((ok,no)=>{const u=URL.createObjectURL(f),im=new Image();
+  im.onload=()=>{const k=Math.min(1,2000/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+    c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',0.85))};
+  im.onerror=()=>{URL.revokeObjectURL(u);no(new Error('Bild konnte nicht gelesen werden'))};im.src=u});
+async function pickShots(inp){const st=$('#rimgstat'),fs=[...inp.files].filter(f=>f.type.startsWith('image/')).slice(0,6);
+  try{shots=await Promise.all(fs.map(shrink));st.textContent=shots.length?`${shots.length} Screenshot${shots.length>1?'s':''} gewählt.`:'Keine Bilder gewählt.'}
+  catch(e){shots=[];st.textContent=sErr(e)}}
 async function linkFill(b){const url=$('#rl').value.trim(),st=$('#linkstat');
   if(!/^https?:\/\/\S+\.\S+/.test(url)){st.textContent='Bitte einen vollständigen Link eingeben (https://…).';$('#rl').focus();return}
   b.disabled=true;st.textContent='Seite wird geladen …';
@@ -528,9 +537,10 @@ async function linkFill(b){const url=$('#rl').value.trim(),st=$('#linkstat');
   catch(e){st.textContent=sErr(e);if(/einfügen/.test(e.message||'')){const d=$('#rtx')?.closest('details');if(d)d.open=true}}
   finally{b.disabled=false}}
 async function textFill(b){const t=$('#rtx').value.trim(),st=$('#linkstat'),url=$('#rl').value.trim();
-  if(t.length<20){st.textContent='Bitte zuerst den Rezepttext einfügen.';$('#rtx').focus();return}
+  if(t.length<20&&!shots.length){st.textContent='Bitte zuerst Rezepttext einfügen oder Screenshots wählen.';$('#rtx').focus();return}
   b.disabled=true;
-  try{await takeRecipe(TAKE(url?`aus einem Beitrag (${url})`:'aus einem eingefügten Text',t.slice(0,15000)),st)}
+  const src=(url?`aus einem Beitrag (${url})`:'aus einem eingefügten Text')+(shots.length?`${t?' und':''} aus ${shots.length} beigefügten Screenshot(s) – lies Zutaten, Mengen und Schritte aus den Bildern ab`:'');
+  try{await takeRecipe(TAKE(src,t.slice(0,15000)||'(nur Screenshots)'),st,shots)}
   catch(e){st.textContent=sErr(e)}finally{b.disabled=false}}
 async function kiFill(b){const name=$('#rn').value.trim(),st=$('#kistat');if(!name){st.textContent='Bitte erst einen Titel eingeben.';$('#rn').focus();return}
   b.disabled=true;st.textContent='Die KI schreibt das Rezept …';
@@ -554,7 +564,7 @@ function render(){
 addEventListener('hashchange',render);
 
 // ---- Ereignisse ----
-document.addEventListener('change',e=>{const t=e.target;
+document.addEventListener('change',e=>{const t=e.target;if(t.id==='rimg'){pickShots(t);return}
   if(t.dataset.k){const k=t.dataset.k;if(t.value==='__txt__'){tEdit.add(k);render();const i=document.querySelector(`[data-txt="${k}"]`);if(i){i.focus();i.select()}return}
     tEdit.delete(k);const off=t.value==='__off__';setDay(k,{r:off?null:t.value||null,off:off||null,txt:null,auto:null,...(off?{cands:null,votes:null,voting:null}:{})})}
   else if(t.dataset.addc){if(t.value){const k=t.dataset.addc;setDay(k,{cands:[...(dayOf(k).cands||[]),t.value]})}}
@@ -582,6 +592,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.id==='kifill')kiFill(b);
   else if(b.id==='linkfill')linkFill(b);
   else if(b.id==='textfill')textFill(b);
+  else if(b.id==='rimgb')$('#rimg').click();
   else if(b.id==='newlink'){openRecipe();$('#rl')?.focus()}
   else if(b.id==='chatsend')chatSend(b);
   else if(b.id==='ideas')getIdeas();

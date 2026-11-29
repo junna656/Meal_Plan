@@ -35,3 +35,6 @@ configuration:
   openrouter_modell:
     name: OpenRouter-Modell
     description: Modell-ID von openrouter.ai/models, z. B. qwen/qwen3.8-27b, openai/gpt-5 oder google/gemini-2.5-flash.
+  openrouter_bildmodell:
+    name: OpenRouter-Modell für Screenshots
+    description: Optional. Modell, das Bilder lesen kann, für Rezepte aus Screenshots, z. B. google/gemini-2.5-flash. Leer = das Modell oben (muss dann Bilder können).

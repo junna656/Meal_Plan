@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.21.0
+- Rezept aus Screenshots: Im Rezeptformular unter „Rezepttext oder Screenshots einfügen“ bis zu 6 Bilder wählen (z. B. Zutatenliste aus einem Instagram-Video), optional zusammen mit Text. Die KI liest Zutaten, Mengen und Schritte ab.
+- Neue Einstellung „OpenRouter-Modell für Screenshots“ für ein Modell, das Bilder lesen kann (z. B. google/gemini-2.5-flash). Leer bleibt das normale Modell in Gebrauch.
+
 ## 1.20.0
 - Instagram-Links bei „Rezept aus Link übernehmen“: Die Bildunterschrift des Beitrags wird abgerufen und von der KI als Rezept übernommen. Klappt nur, wenn das Rezept in der Beschreibung steht und Instagram den Text herausgibt.
 - Neues Feld „Rezepttext einfügen“ im Rezeptformular: kopierten Text (Instagram, TikTok, WhatsApp, …) einfügen, die KI macht daraus ein Rezept für eine Portion. Der Link oben wird als Quelle gespeichert.

@@ -34,7 +34,7 @@ if not TOKEN:
         TOKEN = ""
 CORE = os.environ.get("CORE_URL", "http://supervisor/core/api")
 PATH_RE = re.compile(r"^(recipes|wishes|plans|shop|settings)/[A-Za-z0-9_\-.:@+~]{1,120}$")
-MAX_BODY = 256 * 1024
+MAX_BODY = 8 * 1024 * 1024
 
 lock = threading.Lock()
 try:
@@ -409,15 +409,23 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 OPENROUTER_DEFAULT_MODEL = "qwen/qwen3.8-27b"
 
 
-def openrouter(o, prompt):
-    """Schickt einen Prompt an OpenRouter und gibt die Textantwort zurück."""
+IMG_RE = re.compile(r"data:image/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+")
+
+
+def openrouter(o, prompt, images=None):
+    """Schickt einen Prompt (optional mit Bildern als data-URLs) an OpenRouter und gibt die Textantwort zurück."""
     key = str(o.get("openrouter_key") or "").strip()
     if not key:
         raise RuntimeError("Kein OpenRouter-Schlüssel eingestellt")
     model = str(o.get("openrouter_modell") or "").strip() or OPENROUTER_DEFAULT_MODEL
+    content = prompt
+    if images:
+        model = str(o.get("openrouter_bildmodell") or "").strip() or model
+        content = [{"type": "text", "text": prompt}] + [
+            {"type": "image_url", "image_url": {"url": img}} for img in images]
     req = urllib.request.Request(
         OPENROUTER_URL,
-        data=json.dumps({"model": model, "messages": [{"role": "user", "content": prompt}]}).encode(),
+        data=json.dumps({"model": model, "messages": [{"role": "user", "content": content}]}).encode(),
         method="POST",
         headers={"Authorization": "Bearer " + key, "Content-Type": "application/json",
                  "HTTP-Referer": "https://github.com/junna656/meal_plan", "X-Title": "Mahlzeit-Planer"},
@@ -430,6 +438,8 @@ def openrouter(o, prompt):
             msg = json.loads(e.read()).get("error", {}).get("message") or str(e)
         except Exception:
             msg = str(e)
+        if images and re.search(r"image|vision|modalit", msg, re.I):
+            msg += " – das Modell kann vermutlich keine Bilder lesen. Bitte in den Add-on-Einstellungen ein „Modell für Screenshots“ eintragen, z. B. google/gemini-2.5-flash."
         raise RuntimeError(f"OpenRouter: {msg}") from None
     if res.get("error"):
         raise RuntimeError("OpenRouter: " + str(res["error"].get("message") or res["error"]))
@@ -696,7 +706,11 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/link":
                 return self.send_json(fetch_recipe(str(body.get("url", "")).strip()))
             if path == "/api/ki":
-                return self.send_json({"text": openrouter(o, str(body.get("prompt", ""))[:20000])})
+                imgs = body.get("images") or []
+                if not isinstance(imgs, list) or len(imgs) > 6 or not all(
+                        isinstance(i, str) and len(i) < 2_000_000 and IMG_RE.fullmatch(i) for i in imgs):
+                    raise ValueError("Ungültige Bilder (höchstens 6 Screenshots)")
+                return self.send_json({"text": openrouter(o, str(body.get("prompt", ""))[:20000], imgs)})
         except Exception as e:
             return self.send_json({"error": str(e)}, 502)
         self.send_json({"error": "nicht gefunden"}, 404)
