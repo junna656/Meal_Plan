@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.13.0
+- Neue Option `ki_hinweis`: freier Text über die Familie (z. B. Alter der Kinder, Vorlieben), der bei Rezept-Ideen, Rezepten zu Wünschen und dem Ausfüllen per KI mitgegeben wird.
+
 ## 1.12.0
 - KI läuft jetzt direkt über OpenRouter statt über eine `ai_task`-Entität von Home Assistant. Neue Optionen: `openrouter_key` (API-Schlüssel) und `openrouter_modell` (z. B. `qwen/qwen3.8-27b`). Die Option `ki_entity` entfällt.
 

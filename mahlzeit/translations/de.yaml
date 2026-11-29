@@ -26,6 +26,9 @@ configuration:
   benachrichtigen:
     name: Push an
     description: Notify-Dienste für den Samstags-Push, z. B. notify.mobile_app_gunnars_iphone.
+  ki_hinweis:
+    name: Hinweise für die KI
+    description: Freier Text, der jedem KI-Auftrag mitgegeben wird, z. B. "Die Kinder sind 12 bis 14 Jahre alt und essen so viel wie Erwachsene."
   openrouter_key:
     name: OpenRouter-API-Schlüssel
     description: Optional, Schlüssel von openrouter.ai/keys. Dann gibt es Rezept-Ideen und Rezepte zu Wünschen per KI.

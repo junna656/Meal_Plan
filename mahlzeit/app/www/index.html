@@ -356,7 +356,7 @@ const slug=n=>String(n).toLowerCase().replace(/ä/g,'ae').replace(/ö/g,'oe').re
 const pName=id=>PEOPLE.find(p=>p.id===id)?.n||'Jemand';
 function renderWishes(){}
 const FMT='{"name":"…","why":"ein Satz, warum es passt","tags":["schnell"],"steps":"kurze Zubereitung, 3–5 Sätze","ing":[{"n":"Zutat","q":100,"u":"g","t":"all"}]}';
-const household=()=>`Familie, Abendessen für bis zu ${PEOPLE.filter(p=>!p.kid).length} Erwachsene und ${PEOPLE.filter(p=>p.kid).length} Kinder; ${PEOPLE.filter(p=>p.veg).length} davon essen nur vegetarisch. `;
+const household=()=>`Familie, Abendessen für bis zu ${PEOPLE.filter(p=>!p.kid).length} Erwachsene und ${PEOPLE.filter(p=>p.kid).length} Kinder; ${PEOPLE.filter(p=>p.veg).length} davon essen nur vegetarisch. `+(CFG.ki_hinweis?CFG.ki_hinweis.replace(/\s*$/,' '):'');
 const RULES=()=>household()+`Alltagstauglich, höchstens 40 Minuten aktive Zeit, kinderfreundlich, Zutaten aus dem normalen Supermarkt.
 Zutatenmengen gelten pro Erwachsenenportion. Einheit u ist eine von: ${UNITS.join(', ')}. Feld t ist fast immer "all" (für alle, auch vegetarische Zutaten wie Mehl, Gemüse, Käse). "meat" nur für Fleisch/Fisch (nur für Fleischesser). "veg" NUR für die vegetarische Ersatzzutat zu einer "meat"-Zutat (z. B. Halloumi statt Hähnchen). Ein Gericht ohne Fleisch hat nur "all". Ein Gericht mit Fleisch braucht immer eine "veg"-Ersatzzutat. Antworte auf Deutsch.`;
 function clean(x){if(!x||typeof x!=='object')return null;const ing=(Array.isArray(x.ing)?x.ing:[]).map(z=>({n:String(z?.n||'').slice(0,60),q:Math.max(0,+z?.q||0),u:UNITS.includes(z?.u)?z.u:'g',t:TYPES[z?.t]?z.t:'all'})).filter(z=>z.n);

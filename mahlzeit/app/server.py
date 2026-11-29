@@ -509,6 +509,7 @@ class Handler(BaseHTTPRequestHandler):
                 "tage": o.get("tage", "mo,di,mi,do"),
                 "kinderportion": o.get("kinderportion", 0.6),
                 "feste": o.get("feste_abende", []),
+                "ki_hinweis": str(o.get("ki_hinweis") or "").strip()[:1000],
                 "todo": bool(o.get("einkaufsliste")) and bool(TOKEN),
                 "ki": bool(str(o.get("openrouter_key") or "").strip()),
                 "user": self.headers.get("X-Remote-User-Display-Name") or self.headers.get("X-Remote-User-Name") or "",

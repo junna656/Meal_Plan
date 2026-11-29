@@ -1,5 +1,5 @@
 name: Mahlzeit-Planer
-version: "1.12.0"
+version: "1.13.0"
 slug: mahlzeit
 description: Wochenplan fürs Abendessen, Rezepte, Wünsche und Einkaufsliste für die ganze Familie
 url: https://github.com/junna656/meal_plan
@@ -27,6 +27,7 @@ options:
   einkaufsliste: todo.einkaufsliste
   samstag_versand: true
   benachrichtigen: []
+  ki_hinweis: ""
   openrouter_key: ""
   openrouter_modell: qwen/qwen3.8-27b
 schema:
@@ -45,5 +46,6 @@ schema:
   samstag_versand: bool
   benachrichtigen:
     - str
+  ki_hinweis: str?
   openrouter_key: password?
   openrouter_modell: str?
