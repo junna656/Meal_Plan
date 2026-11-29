@@ -14,6 +14,7 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 import re
 import threading
+import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -330,6 +331,42 @@ state = load_store()
 save_store(state)
 
 
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+OPENROUTER_DEFAULT_MODEL = "anthropic/claude-sonnet-4.5"
+
+
+def openrouter(o, prompt):
+    """Schickt einen Prompt an OpenRouter und gibt die Textantwort zurück."""
+    key = str(o.get("openrouter_key") or "").strip()
+    if not key:
+        raise RuntimeError("Kein OpenRouter-Schlüssel eingestellt")
+    model = str(o.get("openrouter_modell") or "").strip() or OPENROUTER_DEFAULT_MODEL
+    req = urllib.request.Request(
+        OPENROUTER_URL,
+        data=json.dumps({"model": model, "messages": [{"role": "user", "content": prompt}]}).encode(),
+        method="POST",
+        headers={"Authorization": "Bearer " + key, "Content-Type": "application/json",
+                 "HTTP-Referer": "https://github.com/junna656/meal_plan", "X-Title": "Mahlzeit-Planer"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=180) as r:
+            res = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.loads(e.read()).get("error", {}).get("message") or str(e)
+        except Exception:
+            msg = str(e)
+        raise RuntimeError(f"OpenRouter: {msg}") from None
+    if res.get("error"):
+        raise RuntimeError("OpenRouter: " + str(res["error"].get("message") or res["error"]))
+    content = ((res.get("choices") or [{}])[0].get("message") or {}).get("content")
+    if isinstance(content, list):
+        content = "".join(c.get("text", "") for c in content if isinstance(c, dict))
+    if not content:
+        raise RuntimeError("OpenRouter: leere Antwort")
+    return content
+
+
 def core(method, path, body=None):
     if not TOKEN:
         raise RuntimeError("Kein Zugriff auf Home Assistant")
@@ -473,7 +510,7 @@ class Handler(BaseHTTPRequestHandler):
                 "kinderportion": o.get("kinderportion", 0.6),
                 "feste": o.get("feste_abende", []),
                 "todo": bool(o.get("einkaufsliste")) and bool(TOKEN),
-                "ki": bool(o.get("ki_entity")) and bool(TOKEN),
+                "ki": bool(str(o.get("openrouter_key") or "").strip()),
                 "user": self.headers.get("X-Remote-User-Display-Name") or self.headers.get("X-Remote-User-Name") or "",
             })
         elif url.path == "/api/state":
@@ -529,14 +566,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/link":
                 return self.send_json(fetch_recipe(str(body.get("url", "")).strip()))
             if path == "/api/ki":
-                entity = o.get("ki_entity")
-                if not entity:
-                    return self.send_json({"error": "Keine KI eingestellt"}, 400)
-                res = core("POST", "/services/ai_task/generate_data?return_response",
-                           {"task_name": "Mahlzeit-Planer", "entity_id": entity,
-                            "instructions": str(body.get("prompt", ""))[:20000]})
-                data = (res or {}).get("service_response", {}).get("data")
-                return self.send_json({"text": data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)})
+                return self.send_json({"text": openrouter(o, str(body.get("prompt", ""))[:20000])})
         except Exception as e:
             return self.send_json({"error": str(e)}, 502)
         self.send_json({"error": "nicht gefunden"}, 404)
