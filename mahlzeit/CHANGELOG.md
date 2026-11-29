@@ -1,7 +1,7 @@
 # Changelog
 
 ## 1.12.0
-- KI läuft jetzt direkt über OpenRouter statt über eine `ai_task`-Entität von Home Assistant. Neue Optionen: `openrouter_key` (API-Schlüssel) und `openrouter_modell` (z. B. `anthropic/claude-sonnet-4.5`). Die Option `ki_entity` entfällt.
+- KI läuft jetzt direkt über OpenRouter statt über eine `ai_task`-Entität von Home Assistant. Neue Optionen: `openrouter_key` (API-Schlüssel) und `openrouter_modell` (z. B. `qwen/qwen3.8-27b`). Die Option `ki_entity` entfällt.
 
 ## 1.11.0
 - Einkaufsliste für den Samstagseinkauf deckt Samstag und Sonntag der laufenden Woche plus Montag bis Mittwoch der neuen Planwoche ab; Donnerstag und Freitag kommen auf keine Liste (frisch unter der Woche). Gilt im Einkauf-Tab, beim Knopf „In HA-Einkaufsliste“ und beim Samstags-Versand.

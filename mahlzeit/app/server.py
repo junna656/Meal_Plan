@@ -332,7 +332,7 @@ save_store(state)
 
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
-OPENROUTER_DEFAULT_MODEL = "anthropic/claude-sonnet-4.5"
+OPENROUTER_DEFAULT_MODEL = "qwen/qwen3.8-27b"
 
 
 def openrouter(o, prompt):

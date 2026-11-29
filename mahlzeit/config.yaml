@@ -28,7 +28,7 @@ options:
   samstag_versand: true
   benachrichtigen: []
   openrouter_key: ""
-  openrouter_modell: anthropic/claude-sonnet-4.5
+  openrouter_modell: qwen/qwen3.8-27b
 schema:
   personen:
     - name: str

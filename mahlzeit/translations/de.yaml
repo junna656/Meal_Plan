@@ -31,4 +31,4 @@ configuration:
     description: Optional, Schlüssel von openrouter.ai/keys. Dann gibt es Rezept-Ideen und Rezepte zu Wünschen per KI.
   openrouter_modell:
     name: OpenRouter-Modell
-    description: Modell-ID von openrouter.ai/models, z. B. anthropic/claude-sonnet-4.5, openai/gpt-5 oder google/gemini-2.5-flash.
+    description: Modell-ID von openrouter.ai/models, z. B. qwen/qwen3.8-27b, openai/gpt-5 oder google/gemini-2.5-flash.
