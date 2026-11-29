@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.13.1
+- KI-Vorgaben ohne „kinderfreundlich“.
+
 ## 1.13.0
 - Neue Option `ki_hinweis`: freier Text über die Familie (z. B. Alter der Kinder, Vorlieben), der bei Rezept-Ideen, Rezepten zu Wünschen und dem Ausfüllen per KI mitgegeben wird.
 
