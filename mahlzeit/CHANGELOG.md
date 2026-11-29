@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.17.0
+- Rezepte als kompakte Liste statt großer Kacheln: Name, vegetarisch/Fleisch, Schlagwörter und wie oft gekocht in einer Zeile; Herz zum Wünschen.
+- Filter-Chips über der Liste: Vegetarisch, Fleisch, Gewünscht, Nie gekocht und alle Schlagwörter (mit Anzahl).
+- Sortieren nach Name, am häufigsten gekocht, lange nicht gekocht oder neu dazu; bei A–Z mit Buchstaben-Überschriften. Filter und Sortierung bleiben auf dem Gerät gespeichert.
+- Neu: Zähler pro Rezept („5× gekocht · zuletzt vor 3 Wochen · geplant Do“), auch im Rezept-Fenster. Gezählt werden vergangene Abende aus allen gespeicherten Wochenplänen, also auch rückwirkend; feste Abende mit gleichnamigem Rezept zählen mit, Umplanen verfälscht nichts.
+- Behoben: Feste Abende wurden vom Server (Samstags-Push, Einkaufsliste in HA) nicht erkannt, wenn `tag`/`wenn` als Liste eingetragen waren.
+
 ## 1.16.0
 - Einkaufsliste ist nicht mehr an die Planwoche gebunden: eine durchgehende Liste, egal welche Woche angezeigt wird.
 - Zeitraum nach Wochentag: Samstag und Sonntag bis zum nächsten Mittwoch, Montag bis Freitag bis zum Freitag (Gerichte für Do und Fr kommen ab Montag dazu). Offenes bleibt stehen.

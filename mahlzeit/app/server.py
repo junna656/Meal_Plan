@@ -130,15 +130,16 @@ def def_att(ppl, k, monday):
 
 def fixed_for(o, ppl, k, monday, att):
     everyone = bool(ppl) and all(att.get(p["id"]) for p in ppl)
+    as_list = lambda v: v if isinstance(v, list) else [v]
     for f in o.get("feste_abende", []):
-        if f.get("tag") != k or not f.get("gericht"):
+        if k not in as_list(f.get("tag")) or not f.get("gericht"):
             continue
-        wenn = f.get("wenn", "immer")
-        if wenn == "immer":
+        wenn = as_list(f.get("wenn") or "immer")
+        if "immer" in wenn:
             return f["gericht"]
         if not everyone:
             continue
-        if wenn == "alle_erster_im_monat":
+        if "alle_erster_im_monat" in wenn:
             d = monday + timedelta(days=ORDER.index(k))
             x, first = d - timedelta(days=7), True
             while x.month == d.month:
@@ -151,7 +152,8 @@ def fixed_for(o, ppl, k, monday, att):
             if first:
                 return f["gericht"]
             continue
-        return f["gericht"]
+        if "alle" in wenn:
+            return f["gericht"]
     return None
 
 
@@ -249,6 +251,57 @@ def week_summary(week_id):
     todo = [f"{e['n']} ({qtxt(e['qs'])})" for k, e in sorted(items.items(), key=lambda i: str(i[1]['n']).lower())]
     todo += [x.get("t") for x in shop.get("extras") or [] if not x.get("done") and x.get("t")]
     return lines, todo
+
+
+_usage = {"key": None, "val": {}}
+
+
+def recipe_usage():
+    """Wie oft jedes Rezept gekocht wurde, aus allen gespeicherten Wochenplänen gezählt (Abende bis heute,
+    feste Abende mit gleichnamigem Rezept eingeschlossen): {id: {"n": Anzahl, "last": Datum, "next": Datum}}.
+    Aufruf nur mit gehaltenem lock."""
+    today = datetime.now(TZ).date()
+    key = (state["rev"], today, OPTIONS.stat().st_mtime if OPTIONS.exists() else 0)
+    if _usage["key"] == key:
+        return _usage["val"]
+    o = load_options()
+    ppl = people(o)
+    tage = [t.strip()[:2] for t in str(o.get("tage", "mo,di,mi,do")).lower().split(",")]
+    docs = state["docs"]
+    ids = {p[8:] for p in docs if p.startswith("recipes/")}
+    by_name = {str(d.get("name", "")).strip().lower(): p[8:] for p, d in docs.items() if p.startswith("recipes/")}
+    out = {}
+    for path, plan in docs.items():
+        m = re.fullmatch(r"plans/(\d{4})-W(\d{2})", path)
+        if not m:
+            continue
+        try:
+            monday = date.fromisocalendar(int(m.group(1)), int(m.group(2)), 1)
+        except ValueError:
+            continue
+        days = (plan or {}).get("days") or {}
+        for k in ORDER:
+            day = days.get(k) or {}
+            if k not in tage and not day.get("r"):
+                continue
+            if day.get("off") or day.get("txt"):
+                continue
+            rid = day.get("r") if day.get("r") in ids else None
+            if not rid and not day.get("r"):
+                att = {**def_att(ppl, k, monday), **(day.get("att") or {})}
+                fx = fixed_for(o, ppl, k, monday, att)
+                rid = by_name.get(str(fx or "").strip().lower())
+            if not rid:
+                continue
+            iso = (monday + timedelta(days=ORDER.index(k))).isoformat()
+            e = out.setdefault(rid, {"n": 0, "last": None, "next": None})
+            if iso <= today.isoformat():
+                e["n"] += 1
+                e["last"] = max(e["last"] or "", iso)
+            elif not e["next"] or iso < e["next"]:
+                e["next"] = iso
+    _usage.update(key=key, val=out)
+    return out
 
 
 def add_todo(entity, items):
@@ -546,7 +599,12 @@ class Handler(BaseHTTPRequestHandler):
                 out = {p: d for p, d in docs.items()
                        if p.startswith(("recipes/", "wishes/", "settings/")) or p == "shop/liste"
                        or any(p in (f"plans/{w}", f"shop/{w}") for w in weeks)}
-                self.send_json({"rev": state["rev"], "docs": out})
+                try:
+                    usage = recipe_usage()
+                except Exception as e:
+                    print("Zählen der Rezepte fehlgeschlagen:", e, flush=True)
+                    usage = {}
+                self.send_json({"rev": state["rev"], "docs": out, "usage": usage})
         else:
             self.send_json({"error": "nicht gefunden"}, 404)
 

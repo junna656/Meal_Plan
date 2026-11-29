@@ -126,6 +126,26 @@ main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 .wp{padding:0 12px 12px;display:grid;gap:8px}.wp select{flex:1 1 120px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 8px}
 .wl{font-size:14px}.wl span{flex:1 1 100px;font-weight:600}
 .cat{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;color:var(--soft);margin:18px 0 2px}.cat i{font-size:18px}
+.rtop{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.rtop input{flex:1 1 180px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 12px}
+.rsort{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--soft);margin:0 0 6px}
+.rsort select{min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 8px;font-size:15px}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 calc(-1*max(5vw,16px)) 4px;padding:2px max(5vw,16px) 8px}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;min-height:36px;padding:0 12px;border-radius:99px;font-size:14px;font-weight:600;border:1px solid var(--line);background:transparent;color:var(--soft);white-space:nowrap}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}.chip small{font-weight:400;opacity:.75;margin-left:4px;font-size:13px}
+.rlist{border-top:1px solid var(--line)}
+.rr{display:flex;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.rb{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:3px;background:transparent;text-align:left;padding:10px 0;border-radius:0;min-height:58px}
+.rn{font:400 18px/1.25 "Young Serif",Georgia,serif;overflow-wrap:anywhere}
+.rm{font-size:13px;color:var(--soft);display:flex;flex-wrap:wrap;gap:2px 10px}
+.rm .v{color:var(--veg);font-weight:600}.rm .u{color:var(--ink);font-weight:600}.rm .nx{color:var(--tom);font-weight:600}
+.hrt{min-width:48px;background:transparent;color:var(--soft);font-size:21px;padding:0 6px;display:flex;gap:3px;align-items:center;justify-content:center}
+.hrt span{font-size:14px;font-weight:700}.hrt.on{color:var(--tom)}
+.rr.open{background:var(--card);margin:0 calc(-1*max(5vw,16px));padding:0 max(5vw,16px)}
+.rr .wp{flex-basis:100%;padding:0 0 12px}.rr .wp select{background:var(--bg)}
+.lt{font:400 16px/1 "Young Serif",Georgia,serif;color:var(--tom);margin:16px 0 4px}
+.rstat{font-size:14px;color:var(--soft);margin:-4px 0 4px}
 @media(max-width:360px){.dn{width:52px;font-size:18px}.av{margin-left:64px}}
 @media(prefers-reduced-motion:no-preference){.day,.rc,.list li{animation:in .25s ease both}@keyframes in{from{opacity:0;transform:translateY(4px)}}}
 </style>
@@ -332,30 +352,72 @@ async function keepAwake(){const want=tab()==='einkauf'&&!document.hidden;
 addEventListener('hashchange',keepAwake);document.addEventListener('visibilitychange',keepAwake);
 
 // ---- Rezepte ----
-let wOpen='',q='';
+let wOpen='',q='',usage={};
+const LS=(k,d)=>{try{return localStorage.getItem('mp.'+k)||d}catch(_){return d}};
+const LSset=(k,v)=>{try{localStorage.setItem('mp.'+k,v)}catch(_){}};
+let rSort=LS('sort','name'),rFilt=LS('filt','');
+const SORTS={name:'Name A–Z',oft:'Am häufigsten gekocht',lange:'Lange nicht gekocht',neu:'Neu dazu'};
+const useOf=id=>usage[id]||{n:0,last:null,next:null};
+const pDate=s=>{const[y,m,d]=String(s).split('-').map(Number);return new Date(y,m-1,d)};
+function ago(s){const d=Math.round((day0()-pDate(s))/864e5);
+  return d<=0?'heute':d===1?'gestern':d<14?`vor ${d} Tagen`:d<60?`vor ${Math.round(d/7)} Wochen`:d<365?`vor ${Math.round(d/30)} Monaten`:`vor über ${Math.floor(d/365)} Jahr${d<730?'':'en'}`}
+// Anlegezeit: Feld "at", sonst aus der Endung der ID (Date.now() in Basis 36)
+function createdAt(r){if(r.at)return +r.at;const m=String(r.id).match(/-([0-9a-z]{8})$/),t=m?parseInt(m[1],36):0;return t>1.5e12&&t<Date.now()+864e5?t:0}
+const tagKey=t=>String(t).trim().toLowerCase();
+function recipeTags(){const m=new Map();for(const r of recipes)for(const t of new Set((r.tags||[]).map(tagKey).filter(Boolean))){const e=m.get(t)||{t,label:(r.tags||[]).find(x=>tagKey(x)===t),n:0};e.n++;m.set(t,e)}
+  return[...m.values()].sort((a,b)=>b.n-a.n||a.label.localeCompare(b.label,'de'))}
+function rMatch(r,f,byR){if(!f)return true;if(f==='veg')return!hasMeat(r);if(f==='meat')return hasMeat(r);if(f==='wish')return!!byR[r.id];if(f==='nie')return!useOf(r.id).n;
+  return f.startsWith('t:')&&(r.tags||[]).some(t=>tagKey(t)===f.slice(2))}
+function rSorter(){const nm=(a,b)=>String(a.name).localeCompare(String(b.name),'de');
+  if(rSort==='oft')return(a,b)=>useOf(b.id).n-useOf(a.id).n||nm(a,b);
+  if(rSort==='lange')return(a,b)=>String(useOf(a.id).last||'').localeCompare(String(useOf(b.id).last||''))||nm(a,b);
+  if(rSort==='neu')return(a,b)=>createdAt(b)-createdAt(a)||nm(a,b);
+  return nm}
+const letter=n=>{const c=String(n).trim().normalize('NFD').charAt(0).toUpperCase();return/[A-Z]/.test(c)?c:'#'};
+function useText(id){const u=useOf(id),out=[];
+  out.push(u.n?`<span class="u">${u.n}× gekocht</span>`:'noch nie gekocht');
+  if(u.last)out.push('zuletzt '+ago(u.last));
+  if(u.next){const d=pDate(u.next);out.push(`<span class="nx">geplant ${d.toLocaleDateString('de-DE',{weekday:'short'})}, ${dfmt(d)}</span>`)}
+  return out}
 function wishTag(w){return `${esc(pName(w.who))}${w.day?' · '+esc((ALLDAYS.find(d=>d[0]===w.day)||[,''])[1].slice(0,2)):''}`}
 function renderRecipes(){
   const open=wishes.filter(w=>!w.done),byR={};for(const w of open)if(w.r)(byR[w.r]=byR[w.r]||[]).push(w);
   const free=open.filter(w=>!w.r||!rById(w.r)),s=q.trim().toLowerCase();
-  const list=recipes.filter(x=>!s||String(x.name).toLowerCase().includes(s)||(x.tags||[]).some(t=>String(t).toLowerCase().includes(s))||(x.ing||[]).some(z=>String(z.n).toLowerCase().includes(s)))
-    .sort((a,b)=>(byR[b.id]?.length||0)-(byR[a.id]?.length||0)||String(a.name).localeCompare(String(b.name),'de'));
+  const tags=recipeTags();if(rFilt.startsWith('t:')&&!tags.some(t=>'t:'+t.t===rFilt))rFilt='';
+  const found=recipes.filter(x=>!s||String(x.name).toLowerCase().includes(s)||(x.tags||[]).some(t=>String(t).toLowerCase().includes(s))||(x.ing||[]).some(z=>String(z.n).toLowerCase().includes(s)));
+  const list=found.filter(x=>rMatch(x,rFilt,byR)).sort(rSorter());
   const who=`${PEOPLE.map(p=>`<option value="${esc(p.id)}"${p.id===me?' selected':''}>${esc(p.n)}</option>`).join('')}`;
   const days=`<option value="">Tag egal</option>${DAYS.map(([k,n,o])=>`<option value="${k}">${n}, ${dfmt(add(mon,o))}</option>`).join('')}`;
   const plan='<option value="">Einplanen …</option>'+DAYS.map(([k,n,o])=>`<option value="${k}">${n}, ${dfmt(add(mon,o))}</option>`).join('');
-  const tile=x=>{const ws=byR[x.id]||[],op=wOpen===x.id;
-    return `<div class="tile${ws.length?' wished':''}${op?' open':''}">
-    <button class="tb" data-edit="${esc(x.id)}" aria-label="${esc(x.name)} bearbeiten"><span class="tn">${esc(x.name)}</span>
-     <span class="tt">${!hasMeat(x)?'<span class="tag v">vegetarisch</span>':hasAlt(x)?'<span class="tag v">Veggie-Variante</span>':'<span class="tag">Fleisch</span>'}${(x.tags||[]).slice(0,2).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</span></button>
-    ${ws.length?`<div class="tw"><i class="ti ti-heart" aria-hidden="true"></i> ${ws.map(wishTag).join(', ')}</div>`:''}
-    <button class="hb${ws.length?' on':''}" data-wopen="${esc(x.id)}" aria-expanded="${op}">${op?'Schließen':ws.length?'Wünsche ('+ws.length+')':'Wünschen'}</button>
+  const row=x=>{const ws=byR[x.id]||[],op=wOpen===x.id;
+    const kind=!hasMeat(x)?'<span class="v">vegetarisch</span>':hasAlt(x)?'<span class="v">Veggie-Variante</span>':'<span>Fleisch</span>';
+    const tg=(x.tags||[]).slice(0,3).map(esc).join(', ');
+    return `<div class="rr${ws.length?' wished':''}${op?' open':''}">
+    <button class="rb" data-edit="${esc(x.id)}" aria-label="${esc(x.name)} öffnen"><span class="rn">${esc(x.name)}</span>
+     <span class="rm">${kind}${tg?`<span>${tg}</span>`:''}${useText(x.id).map(t=>`<span>${t}</span>`).join('')}</span>
+     ${ws.length?`<span class="rm" style="color:var(--tom);font-weight:600"><span><i class="ti ti-heart" aria-hidden="true"></i> ${ws.map(wishTag).join(', ')}</span></span>`:''}</button>
+    <button class="hrt${ws.length?' on':''}" data-wopen="${esc(x.id)}" aria-expanded="${op}" aria-label="${op?'Wünsche schließen':ws.length?ws.length+' Wünsche – bearbeiten':'Wünschen'}"><i class="ti ${op?'ti-x':ws.length?'ti-heart-filled':'ti-heart'}" aria-hidden="true"></i>${ws.length&&!op?`<span>${ws.length}</span>`:''}</button>
     ${op?`<div class="wp"><div class="row"><select id="wpw" aria-label="Wer wünscht">${who}</select><select id="wpd" aria-label="Für welchen Tag">${days}</select><button class="pri" data-wadd="${esc(x.id)}">Wünschen</button></div>
      ${ws.map(w=>`<div class="row wl"><span>${wishTag(w)}</span><select data-wplan="${esc(w.id)}" aria-label="Wunsch einplanen">${plan}</select><button data-wdel="${esc(w.id)}" aria-label="Wunsch löschen">✕</button></div>`).join('')}</div>`:''}
     </div>`};
-  $('#v-rezepte').innerHTML=`<div class="row" style="margin-bottom:12px"><input id="rq" type="search" placeholder="Rezept oder Zutat suchen" value="${esc(q)}" aria-label="Rezepte suchen" style="flex:1 1 180px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 12px"><button class="pri" id="newr">Neues Rezept</button>${ki?'<button id="newlink">Aus Link</button>':''}</div>
+  // Gruppen: Gewünschtes oben, bei A–Z mit Buchstaben
+  const groups=[];const pinWish=rFilt!=='wish'&&list.some(x=>byR[x.id]);
+  if(pinWish)groups.push(['Gewünscht',list.filter(x=>byR[x.id])]);
+  const rest=pinWish?list.filter(x=>!byR[x.id]):list;
+  if(rSort==='name'&&!s&&rest.length>12){for(const x of rest){const l=letter(x.name),g=groups[groups.length-1];if(g&&g[2]&&g[0]===l)g[1].push(x);else groups.push([l,[x],true])}}
+  else if(rest.length)groups.push([pinWish?'Alle anderen':'',rest]);
+  const chip=(f,label,n)=>`<button class="chip${rFilt===f?' on':''}" data-rfilt="${esc(f)}" aria-pressed="${rFilt===f}">${esc(label)}${n!=null?`<small>${n}</small>`:''}</button>`;
+  const cnt=f=>found.filter(x=>rMatch(x,f,byR)).length;
+  const chips=[chip('','Alle',found.length),chip('veg','Vegetarisch',cnt('veg')),chip('meat','Fleisch',cnt('meat')),
+    Object.keys(byR).length?chip('wish','Gewünscht',cnt('wish')):'',cnt('nie')&&cnt('nie')<found.length?chip('nie','Nie gekocht',cnt('nie')):'',
+    ...tags.map(t=>cnt('t:'+t.t)||rFilt==='t:'+t.t?chip('t:'+t.t,t.label,cnt('t:'+t.t)):'')].join('');
+  $('#v-rezepte').innerHTML=`<div class="rtop"><input id="rq" type="search" placeholder="Rezept, Zutat oder Schlagwort" value="${esc(q)}" aria-label="Rezepte suchen" autocomplete="off"><button class="pri" id="newr">Neues Rezept</button>${ki?'<button id="newlink">Aus Link</button>':''}</div>
   ${free.length?`<div class="cat"><i class="ti ti-heart" aria-hidden="true"></i>Wünsche ohne Rezept</div><div class="tiles">${free.map(w=>`<div class="tile free"><div class="tn" style="padding:12px 12px 0">${esc(w.text)}</div><div class="tw"><i class="ti ti-heart" aria-hidden="true"></i> ${wishTag(w)}</div>
     <div class="row" style="padding:0 12px 12px">${ki?`<button class="pri" data-wclaude="${esc(w.id)}">Rezept per KI</button>`:''}<button data-wself="${esc(w.id)}">Anlegen</button><button data-wdel="${esc(w.id)}" aria-label="Wunsch löschen">✕</button></div></div>`).join('')}</div>`:''}
-  <div class="cat"><i class="ti ti-chef-hat" aria-hidden="true"></i>${list.length} ${list.length===1?'Rezept':'Rezepte'}${s?' gefunden':''}</div>
-  <div class="tiles">${list.map(tile).join('')||'<p class="note">Keine Rezepte gefunden.</p>'}</div>
+  ${recipes.length?`<div class="chips" role="group" aria-label="Rezepte filtern">${chips}</div>
+  <div class="rsort"><span style="flex:1">${list.length} ${list.length===1?'Rezept':'Rezepte'}${s||rFilt?' gefunden':''}</span><label for="rsort">Sortieren</label><select id="rsort">${Object.entries(SORTS).map(([k,v])=>`<option value="${k}"${k===rSort?' selected':''}>${v}</option>`).join('')}</select></div>`:''}
+  ${groups.map(([h,xs,isL])=>`${h?(isL?`<div class="lt">${esc(h)}</div>`:`<div class="cat">${h==='Gewünscht'?'<i class="ti ti-heart" aria-hidden="true"></i>':''}${esc(h)}</div>`):''}<div class="rlist">${xs.map(row).join('')}</div>`).join('')}
+  ${list.length?'':recipes.length?`<p class="note" style="margin-top:12px">Keine Rezepte gefunden. ${s||rFilt?'<button id="rreset">Suche und Filter zurücksetzen</button>':''}</p>`:'<p class="note">Noch keine Rezepte – leg oben das erste an.</p>'}
   <details class="note" style="margin-top:18px"><summary>Etwas wünschen, das es noch nicht gibt</summary>
   <form class="wf" id="wf"><select id="wwho" aria-label="Wer wünscht">${who}</select><select id="wday" aria-label="Für welchen Tag">${days}</select><input id="wt" placeholder="z. B. Pfannkuchen" aria-label="Wunsch"><button class="pri">Wünschen</button></form></details>
   ${ki?`<div class="cat"><i class="ti ti-sparkles" aria-hidden="true"></i>Neue Ideen von der KI</div>
@@ -364,11 +426,11 @@ function renderRecipes(){
   <div class="tiles" style="margin-top:10px">${ideas.map((x,i)=>`<div class="tile idea2"><div class="tn" style="padding:12px 12px 0">${esc(x.name)}</div><p class="meta" style="padding:0 12px;margin:4px 0">${esc(x.why)}</p>
    <div class="row" style="padding:0 12px 12px"><button data-take="${i}"${x.added?' disabled':''}>${x.added?'Gespeichert':'Übernehmen'}</button></div></div>`).join('')}</div>`:''}
   <details class="note" style="margin-top:18px"><summary>Rezepte als Text importieren</summary><p>Ein JSON-Rezept oder eine Liste davon einfügen, z. B. von Claude erstellt.</p><textarea id="imp" style="width:100%;min-height:120px" aria-label="Rezept-JSON"></textarea><button id="impb">Importieren</button> <span id="impm"></span></details>
-  <p class="note" style="margin-top:18px">Kachel antippen zum Bearbeiten. Wünsche kommen bei „Vorschlag“ und „Leere Abende füllen“ zuerst dran; Wünsche für einen Tag landen dort in der Abstimmung.</p>`}
+  <p class="note" style="margin-top:18px">Rezept antippen zum Ansehen und Bearbeiten, Herz zum Wünschen. Gezählt wird, wie oft ein Rezept an vergangenen Abenden auf dem Plan stand. Wünsche kommen bei „Vorschlag“ und „Leere Abende füllen“ zuerst dran; Wünsche für einen Tag landen dort in der Abstimmung.</p>`}
 function ingRow(x={}){return `<div class="ing"><input class="n" placeholder="Zutat" value="${esc(x.n)}" aria-label="Zutat"><input class="q" type="number" step="any" min="0" placeholder="Menge" value="${esc(x.q)}" aria-label="Menge"><select class="u" aria-label="Einheit">${UNITS.map(u=>`<option${u===x.u?' selected':''}>${u}</option>`).join('')}</select><select class="t" aria-label="Art">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}"${k===(x.t||'all')?' selected':''}>${v}</option>`).join('')}</select><button type="button" class="del" aria-label="Zeile löschen">✕</button></div>`}
 function openRecipe(r){
   r=r||{id:'',name:'',tags:[],steps:'',ing:[{}]};
-  $('#rf').innerHTML=`<h2 style="margin-top:0">${r.id?'Rezept bearbeiten':'Neues Rezept'}</h2>
+  $('#rf').innerHTML=`<h2 style="margin-top:0">${r.id?'Rezept bearbeiten':'Neues Rezept'}</h2>${r.id&&usage?`<p class="rstat">${useText(r.id).join(' · ')}${useOf(r.id).last?` (${pDate(useOf(r.id).last).toLocaleDateString('de-DE',{day:'numeric',month:'short',year:'numeric'})})`:''}</p>`:''}
   ${ki?`<label for="rl">Rezept aus Link übernehmen</label><div class="row"><input id="rl" type="url" inputmode="url" placeholder="https://www.chefkoch.de/rezepte/…" value="${esc(r.src||'')}" style="flex:1 1 200px"><button type="button" class="pri" id="linkfill">Holen</button></div>
   <p class="meta" id="linkstat" style="margin:6px 0 0">${r.src&&/^https:\/\//.test(r.src)?`<a href="${esc(r.src)}" target="_blank" rel="noopener" style="color:var(--tom)">Original-Rezept öffnen</a>`:'Link einfügen – die KI übernimmt Zutaten und Zubereitung, umgerechnet auf eine Portion.'}</p>`:''}
   <label for="rn">Name</label><input id="rn" required value="${esc(r.name)}" style="width:100%">
@@ -454,6 +516,7 @@ document.addEventListener('change',e=>{const t=e.target;
     tEdit.delete(k);const off=t.value==='__off__';setDay(k,{r:off?null:t.value||null,off:off||null,txt:null,auto:null,...(off?{cands:null,votes:null,voting:null}:{})})}
   else if(t.dataset.addc){if(t.value){const k=t.dataset.addc;setDay(k,{cands:[...(dayOf(k).cands||[]),t.value]})}}
   else if(t.dataset.wplan){const w=wishes.find(x=>x.id===t.dataset.wplan);if(w&&t.value)setDay(t.value,{r:w.r})}
+  else if(t.id==='rsort'){rSort=SORTS[t.value]?t.value:'name';LSset('sort',rSort);render()}
   else if(t.id==='kf'){settings={...settings,kidFactor:parseFloat(t.value.replace(',','.'))};save('settings/main',settings);render()}
   else if(t.dataset.ck){const x=shopItems().find(i=>i.key===t.dataset.ck);if(x){const b={...shop.bought};for(const c of x.cks)if(t.checked)b[c]=true;else delete b[c];shop={...shop,bought:b};saveShop()}}
   else if(t.dataset.ex){shop={...shop,extras:(shop.extras||[]).map(x=>x.id===t.dataset.ex?{...x,done:t.checked,doneAt:t.checked?Date.now():null}:x)};saveShop()}});
@@ -462,6 +525,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.dataset.txtok)setTxt(b.dataset.txtok);
   else if(b.dataset.sug){const k=b.dataset.sug,id=suggest(k);if(id)setDay(k,{r:id})}
   else if(b.id==='fill'){const days={...plan.days},taken=[];DAYS.forEach(([k])=>{if(!days[k]?.r&&!days[k]?.off&&!days[k]?.txt&&!fixedFor(k)){const id=suggest(k,taken);if(id){taken.push(id);days[k]={...days[k],r:id}}}});plan={days};save('plans/'+wid(mon),plan);markWishes(taken);render()}
+  else if(b.dataset.rfilt!==undefined){rFilt=b.dataset.rfilt;LSset('filt',rFilt);render()}
+  else if(b.id==='rreset'){q='';rFilt='';LSset('filt','');render()}
   else if(b.dataset.wopen){wOpen=wOpen===b.dataset.wopen?'':b.dataset.wopen;render()}
   else if(b.dataset.wadd){addWish($('#wpw').value,b.dataset.wadd,'',$('#wpd').value||null);render()}
   else if(b.dataset.dopen){const k=b.dataset.dopen;dOpen.has(k)?dOpen.delete(k):dOpen.add(k);render()}
@@ -476,9 +541,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.id==='newlink'){openRecipe();$('#rl')?.focus()}
   else if(b.id==='chatsend')chatSend(b);
   else if(b.id==='ideas')getIdeas();
-  else if(b.id==='impb'){let n=0;try{let v=parseJSON($('#imp').value);for(const x of(Array.isArray(v)?v:[v]).map(clean).filter(Boolean)){save('recipes/'+slug(x.name),{name:x.name,tags:x.tags,steps:x.steps,ing:x.ing});n++}$('#impm').textContent=n?n+' Rezept(e) importiert':'Nichts Brauchbares gefunden';if(n)$('#imp').value=''}catch(e){$('#impm').textContent=e.message}}
+  else if(b.id==='impb'){let n=0;try{let v=parseJSON($('#imp').value);for(const x of(Array.isArray(v)?v:[v]).map(clean).filter(Boolean)){save('recipes/'+slug(x.name),{name:x.name,tags:x.tags,steps:x.steps,ing:x.ing,at:Date.now()});n++}$('#impm').textContent=n?n+' Rezept(e) importiert':'Nichts Brauchbares gefunden';if(n)$('#imp').value=''}catch(e){$('#impm').textContent=e.message}}
   else if(b.id==='todo'){const items=shopItems().filter(x=>!x.done).map(x=>`${x.n} (${qtxt(x)})`).concat((shop.extras||[]).filter(x=>!x.done).map(x=>x.t));b.disabled=true;api('POST','api/todo',{items}).then(d=>{b.textContent=d.added+' Einträge übernommen'},e=>{b.disabled=false;msg(e.message)})}
-  else if(b.dataset.take){const x=ideas[+b.dataset.take];if(x&&!x.added){save('recipes/'+slug(x.name),{name:x.name,tags:x.tags,steps:x.steps,ing:x.ing});x.added=true;render()}}
+  else if(b.dataset.take){const x=ideas[+b.dataset.take];if(x&&!x.added){save('recipes/'+slug(x.name),{name:x.name,tags:x.tags,steps:x.steps,ing:x.ing,at:Date.now()});x.added=true;render()}}
   else if(b.dataset.wclaude)recipeFromWish(b.dataset.wclaude,b);
   else if(b.dataset.wself){const w=wishes.find(x=>x.id===b.dataset.wself);if(w){pendingWish=w.id;openRecipe({id:'',name:w.text,tags:[],steps:'',ing:[{}]})}}
   else if(b.dataset.wdel)del('wishes/'+b.dataset.wdel)
@@ -502,6 +567,7 @@ document.addEventListener('submit',e=>{e.preventDefault();
     const data={name:$('#rn').value.trim(),tags:$('#rt').value.split(',').map(s=>s.trim()).filter(Boolean),steps:$('#rs').value,ing,...(/^https?:\/\//.test(src)?{src}:{})};
     if(!data.name)return;let id=$('#rf').dataset.id;
     if(!id)id=slug(data.name);
+    data.at=docs['recipes/'+id]?.at||(rById(id)?createdAt(rById(id))||undefined:Date.now());
     save('recipes/'+id,data);
     if(pendingWish){const w=wishes.find(x=>x.id===pendingWish);if(w){const{id:wi,...d}=w;save('wishes/'+wi,{...d,r:id})}pendingWish=null}
     closeR()}
@@ -530,7 +596,7 @@ const typing=()=>{const a=document.activeElement;return $('#ov').classList.conta
 async function poll(){if(pending)return;
   try{const d=await api('GET',`api/state?since=${rev}&`+[...new Set([mon,add(mon,-7),mondayOf(day0()),mondayOf(shopEnd())].map(wid))].map(w=>'week='+w).join('&'));if(pending)return;
     if(!loaded){loaded=true;msg('')}
-    if(!d.same){rev=String(d.rev);docs=d.docs||{};derive();if(typing())stale=true;else render()}}
+    if(!d.same){rev=String(d.rev);docs=d.docs||{};usage=d.usage||usage;derive();if(typing())stale=true;else render()}}
   catch(e){msg('Keine Verbindung zum Mahlzeit-Planer.')}}
 document.addEventListener('focusout',()=>setTimeout(()=>{if(stale&&!typing()){stale=false;render()}},50));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
