@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.19.0
+- Woche: Ein geplantes Gericht antippen öffnet direkt das Rezept zum Kochen, mit den Mengen für die Leute, die an diesem Abend mitessen (umschaltbar auf 1 Portion). Umplanen über den Stift rechts.
+
 ## 1.18.0
 - Rezept antippen öffnet erst eine Leseansicht: Zutaten, Zubereitung, Schlagwörter, Kochstatistik und Link zum Original. Bearbeiten nur über den Knopf „Bearbeiten“.
 - Mengen umschaltbar zwischen „1 Portion“ und „Alle“ (alle Personen am Tisch, Kinderportion eingerechnet, Fleisch nur für die Fleischesser); die Wahl bleibt auf dem Gerät gespeichert.

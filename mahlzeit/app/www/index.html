@@ -104,7 +104,8 @@ main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 .bn a i{font-size:23px;line-height:1}.bn a.on{color:var(--tom)}
 .bd{position:absolute;top:2px;left:calc(50% + 6px);background:var(--tom);color:#fff;font-size:11px;font-weight:700;border-radius:99px;padding:0 6px;line-height:17px;min-width:18px;text-align:center}.bd:empty{display:none}
 .day{display:block;padding:0;border-bottom:1px solid var(--line)}
-.dr{display:block}
+.dr{display:block;position:relative}
+.dh.cook{padding-right:52px}.dedit{position:absolute;right:0;top:10px;width:44px;min-height:44px;padding:0;background:transparent;color:var(--soft);font-size:20px}
 .dh{width:100%;display:flex;align-items:center;gap:12px;background:transparent;text-align:left;padding:12px 0 6px;min-height:52px;border-radius:0}
 .dn{width:62px;flex:none;font:400 20px/1 "Young Serif",Georgia,serif;color:var(--tom)}.dn small{display:block;font:600 12px Figtree,sans-serif;color:var(--soft);margin-top:4px}
 .ds{flex:1;min-width:0;font-size:17px;font-weight:600;line-height:1.25}.ds small{display:block;font-size:13px;font-weight:400;color:var(--soft);margin-top:2px}
@@ -260,7 +261,7 @@ function renderWeek(){
     if(r&&!fits(r,att))status=`<div class="warn">Nicht vegetarisch – ${esc(vegIn.map(x=>x.n).join(' und '))} essen mit.</div>`;
     else if(r&&hasMeat(r)&&vegIn.length)status=`<div class="ok">Mit vegetarischer Variante für ${esc(vegIn.map(x=>x.n).join(' und '))}</div>`;
     return `<article class="day${open?' open':''}" id="day-${k}"><div class="dr">
-      <button class="dh" data-dopen="${k}" aria-expanded="${open}"><span class="dn">${name.slice(0,2)}<small>${dfmt(add(mon,o))}</small></span><span class="ds${empty?' empty':''}">${title}<small>${sub}</small></span></button>
+      ${r?`<button class="dedit" data-dopen="${k}" aria-expanded="${open}" aria-label="${name} ${open?'zuklappen':'umplanen'}"><i class="ti ${open?'ti-chevron-up':'ti-pencil'}" aria-hidden="true"></i></button>`:''}<button class="dh${r?' cook':''}" ${r?`data-cook="${k}" aria-label="${esc(name)}: Rezept ${esc(r.name)} öffnen"`:`data-dopen="${k}" aria-expanded="${open}"`}><span class="dn">${name.slice(0,2)}<small>${dfmt(add(mon,o))}</small></span><span class="ds${empty?' empty':''}">${title}<small>${sub}</small></span></button>
       <span class="av">${PEOPLE.map(x=>`<button class="${att[x.id]?'on':''}${x.veg?' v':''}" data-att="${k}" data-p="${esc(x.id)}" aria-pressed="${!!att[x.id]}" aria-label="${esc(x.n)} isst ${att[x.id]?'mit':'nicht mit'}">${esc(x.ini||'')}</button>`).join('')}</span></div>
       ${open?`<div class="dx"><div class="row"><select data-k="${k}" aria-label="Gericht am ${name}">${recipeOptions(d.r,att,fx,d.off,d.txt,tEdit.has(k))}</select>
       <button data-sug="${k}">Vorschlag</button>${voting||locked()?'':`<button data-startvote="${k}">Abstimmen</button>`}</div>
@@ -269,7 +270,7 @@ function renderWeek(){
       <div class="meta" style="margin-top:8px">${n} Personen · ${nf(p.tot)} Portionen</div>${status}</div>`:''}</article>`}).join('');
   const nOpen=DAYS.filter(([k])=>dayInfo(k).voting).length;
   $('#v-woche').innerHTML=`${nOpen?`<p class="warn">${nOpen} ${nOpen===1?'Abstimmung läuft':'Abstimmungen laufen'} – ${locked()?'werden jetzt ausgewertet':'bis '+dlText()}.</p>`:''}${h}
-  <p class="note" style="margin-top:14px">Tag antippen zum Planen. Die Kreise zeigen, wer mitisst – antippen ändert es für diesen Abend.</p>
+  <p class="note" style="margin-top:14px">Tag antippen zum Planen, ein geplantes Gericht antippen öffnet das Rezept, der Stift plant um. Die Kreise zeigen, wer mitisst – antippen ändert es für diesen Abend.</p>
   <div class="bar"><button class="pri" id="fill">Leere Abende füllen</button></div>`;
   if(!recipes.length)$('#v-woche').insertAdjacentHTML('afterbegin','<p class="note">Noch keine Rezepte – lege unter „Rezepte“ welche an.</p>');
 }
@@ -456,19 +457,21 @@ function openRecipe(r){
   <p class="warn" id="rdelq" hidden>Wirklich löschen? <button type="button" id="rdelyes">Ja, löschen</button></p>`;
   chat=[];$('#rf').dataset.view='';$('#rf').dataset.id=r.id;$('#rf').dataset.src=r.src||'';$('#ov').classList.add('on');$('#rn').focus()}
 // Leseansicht: erst ansehen, Bearbeiten über eigenen Knopf
-let vAll=LS('vall','')==='1';
-function viewRecipe(r){if(!r)return;
-  const p=portions(Object.fromEntries(PEOPLE.map(x=>[x.id,true]))),fam=vAll&&p.tot>0;
+let vAll=LS('vall','')==='1',vCtx=null,vDay=true;
+// ctx: {k} = aus der Wochenansicht geöffnet, Mengen für die Leute an diesem Abend
+function viewRecipe(r,ctx=null){if(!r)return;vCtx=ctx;
+  const dayName=ctx?(ALLDAYS.find(d=>d[0]===ctx.k)||[,''])[1]:'',att=ctx?attOf(ctx.k):Object.fromEntries(PEOPLE.map(x=>[x.id,true]));
+  const p=portions(att),fam=(ctx?vDay:vAll)&&p.tot>0,who=PEOPLE.filter(x=>att[x.id]).map(x=>x.n);
   const ing=(r.ing||[]).map(x=>{const n=!fam?1:x.t==='meat'?(hasAlt(r)?p.meat:p.tot):x.t==='veg'?p.veg:p.tot,q=(+x.q||0)*n;
     if(fam&&x.q&&q<=0)return'';
     return `<li><span class="vq">${q>0?esc(fam?fmtQ(q,x.u):nf(q)+' '+x.u):''}</span><span>${esc(x.n)}${x.t==='meat'?' <span class="tag">Fleisch</span>':x.t==='veg'?' <span class="tag v">veg. Ersatz</span>':''}</span></li>`}).join('');
   const kind=!hasMeat(r)?'<span class="tag v">vegetarisch</span>':hasAlt(r)?'<span class="tag v">Veggie-Variante</span>':'<span class="tag">Fleisch</span>';
-  $('#rf').innerHTML=`<h2 style="margin-top:0">${esc(r.name)}</h2>
+  $('#rf').innerHTML=`${ctx?`<p class="meta" style="margin:0 0 2px;font-weight:600;color:var(--tom)">${esc(dayName)}, ${dfmt(add(mon,ALLDAYS.findIndex(d=>d[0]===ctx.k)))}</p>`:''}<h2 style="margin-top:0">${esc(r.name)}</h2>
   <p class="rstat">${useText(r.id).join(' · ')}</p>
   <div>${kind}${(r.tags||[]).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>
   ${r.src&&/^https:\/\//.test(r.src)?`<p class="meta" style="margin:8px 0 0"><a href="${esc(r.src)}" target="_blank" rel="noopener" style="color:var(--tom)">Original-Rezept öffnen</a></p>`:''}
-  <div class="vh"><h3>Zutaten</h3>${p.tot>0?`<div class="seg" role="group" aria-label="Mengen"><button type="button" data-vall="0" aria-pressed="${!fam}" class="${fam?'':'on'}">1 Portion</button><button type="button" data-vall="1" aria-pressed="${fam}" class="${fam?'on':''}">Alle (${nf(p.tot)})</button></div>`:''}</div>
-  ${fam?`<p class="meta" style="margin:0 0 4px">Für alle ${PEOPLE.length} am Tisch${p.veg&&hasMeat(r)?`, Fleisch nur für ${nf(p.meat)} Portionen`:''}.</p>`:'<p class="meta" style="margin:0 0 4px">Pro Erwachsenenportion.</p>'}
+  <div class="vh"><h3>Zutaten</h3>${p.tot>0?`<div class="seg" role="group" aria-label="Mengen"><button type="button" data-vall="0" aria-pressed="${!fam}" class="${fam?'':'on'}">1 Portion</button><button type="button" data-vall="1" aria-pressed="${fam}" class="${fam?'on':''}">${ctx?esc(dayName.slice(0,2)):'Alle'} (${nf(p.tot)})</button></div>`:''}</div>
+  ${fam?`<p class="meta" style="margin:0 0 4px">${ctx?`${esc(dayName)}: ${esc(who.join(', '))}`:`Für alle ${PEOPLE.length} am Tisch`}${p.veg&&hasMeat(r)?`, Fleisch nur für ${nf(p.meat)} ${p.meat===1?'Portion':'Portionen'}`:''}.</p>`:'<p class="meta" style="margin:0 0 4px">Pro Erwachsenenportion.</p>'}
   <ul class="vi">${ing||'<li>Keine Zutaten eingetragen.</li>'}</ul>
   <h3>Zubereitung</h3><div class="vs">${esc(r.steps||'').trim()||'<span class="meta">Keine Zubereitung eingetragen.</span>'}</div>
   <div class="bar"><button type="button" class="pri" data-edit="${esc(r.id)}"><i class="ti ti-pencil" aria-hidden="true"></i> Bearbeiten</button><button type="button" id="cancel">Schließen</button></div>`;
@@ -581,7 +584,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.id==='copy'){const g={};const put=(n,l)=>{const c=catOf(n);(g[c[0]]=g[c[0]]||[c[1]]).push(l)};for(const x of shopItems().filter(x=>!x.done))put(x.n,`- ${x.n}: ${qtxt(x)}`);for(const x of(shop.extras||[]).filter(x=>!x.done))put(x.t,'- '+x.t);const txt=CORDER.filter(k=>g[k]).map(k=>g[k].join('\n')).join('\n\n');navigator.clipboard?.writeText(txt).then(()=>{b.textContent='Kopiert'},()=>{b.textContent='Kopieren nicht möglich'})}
   else if(b.id==='newr')openRecipe();
   else if(b.dataset.view)viewRecipe(rById(b.dataset.view));
-  else if(b.dataset.vall){vAll=b.dataset.vall==='1';LSset('vall',vAll?'1':'0');viewRecipe(rById($('#rf').dataset.view))}
+  else if(b.dataset.vall){const on=b.dataset.vall==='1';if(vCtx)vDay=on;else{vAll=on;LSset('vall',on?'1':'0')}viewRecipe(rById($('#rf').dataset.view),vCtx)}
+  else if(b.dataset.cook){const k=b.dataset.cook;vDay=true;viewRecipe(effR(k),{k})}
   else if(b.dataset.edit)openRecipe(rById(b.dataset.edit));
   else if(b.id==='addi')$('#ings').insertAdjacentHTML('beforeend',ingRow());
   else if(b.classList.contains('del'))b.closest('.ing').remove();
