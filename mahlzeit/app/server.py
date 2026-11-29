@@ -506,8 +506,7 @@ def _clean(s):
     return re.sub(r"\s+", " ", htmllib.unescape(re.sub(r"<[^>]+>", " ", str(s)))).strip()
 
 
-def fetch_recipe(url):
-    """Holt eine Rezeptseite und gibt den Rezepttext zurück (schema.org-Daten bevorzugt)."""
+def _get_page(url):
     u = urlparse(url)
     if u.scheme not in ("http", "https") or not u.hostname or not _public_host(u.hostname):
         raise ValueError("Bitte einen gültigen Link (https://…) eingeben")
@@ -518,7 +517,55 @@ def fetch_recipe(url):
     with opener.open(req, timeout=20) as resp:
         raw = resp.read(3_000_000)
         charset = resp.headers.get_content_charset() or "utf-8"
-    page = raw.decode(charset, errors="replace")
+    return raw.decode(charset, errors="replace")
+
+
+def _meta(page, *names):
+    """Inhalt des ersten passenden <meta property/name=…>-Tags."""
+    for tag in re.findall(r"<meta\b[^>]*>", page, re.I):
+        key = re.search(r"""(?:property|name)\s*=\s*["']([^"']+)["']""", tag, re.I)
+        val = re.search(r"""content\s*=\s*"([^"]*)"|content\s*=\s*'([^']*)'""", tag, re.I)
+        if key and val and key.group(1).lower() in names:
+            return _clean(val.group(1) if val.group(1) is not None else val.group(2))
+    return ""
+
+
+INSTA_NOTE = ("Bei diesem Instagram-Beitrag war kein Rezepttext abrufbar. Bitte die Beschreibung "
+              "in Instagram kopieren und unten bei „Rezepttext einfügen“ einfügen.")
+
+
+def _instagram(url):
+    """Bildunterschrift eines Instagram-Beitrags über die öffentliche Einbettungsseite."""
+    m = re.match(r"/(?:[^/]+/)?(?:p|reel|reels|tv)/([A-Za-z0-9_-]+)", urlparse(url).path)
+    if not m:
+        raise ValueError(INSTA_NOTE)
+    code, cap, title = m.group(1), "", ""
+    try:
+        page = _get_page(f"https://www.instagram.com/p/{code}/embed/captioned/")
+        blk = re.search(r'class="Caption"[^>]*>(.*?)(?:<div class="CaptionComments"|</div>\s*<div class="SocialProof|</div>\s*</div>\s*<footer)', page, re.S | re.I)
+        if blk:
+            html = re.sub(r'<a[^>]*class="CaptionUsername"[^>]*>.*?</a>', " ", blk.group(1), flags=re.S | re.I)
+            cap = _clean(re.sub(r"<br\s*/?>", " / ", html, flags=re.I)).strip(" /")
+    except Exception:
+        pass
+    if len(cap) < 40:
+        try:
+            page = _get_page(f"https://www.instagram.com/p/{code}/")
+            cap = _meta(page, "og:description", "description")
+            title = _meta(page, "og:title")
+        except Exception:
+            pass
+    if len(cap) < 40:
+        raise ValueError(INSTA_NOTE)
+    return {"title": title[:150], "text": f"Instagram-Beschreibung:\n{cap}"[:15000], "structured": False}
+
+
+def fetch_recipe(url):
+    """Holt eine Rezeptseite und gibt den Rezepttext zurück (schema.org-Daten bevorzugt)."""
+    host = (urlparse(url).hostname or "").lower()
+    if host == "instagram.com" or host.endswith(".instagram.com"):
+        return _instagram(url)
+    page = _get_page(url)
     title = _clean((re.search(r"<title[^>]*>(.*?)</title>", page, re.S | re.I) or [None, ""])[1])[:150]
     for block in re.findall(r"<script[^>]*application/ld\+json[^>]*>(.*?)</script>", page, re.S | re.I):
         try:
@@ -536,8 +583,11 @@ def fetch_recipe(url):
             return {"title": _clean(rec.get("name", title)), "text": "\n".join(parts)[:15000], "structured": True}
     body = re.sub(r"<(script|style|noscript|svg|header|footer|nav)[^>]*>.*?</\1>", " ", page, flags=re.S | re.I)
     text = _clean(body)
+    desc = _meta(page, "og:description", "description")
+    if desc and desc not in text:
+        text = f"Seitenbeschreibung: {desc}\n{text}"
     if len(text) < 200:
-        raise ValueError("Auf der Seite wurde kein Rezept gefunden")
+        raise ValueError("Auf der Seite wurde kein Rezept gefunden. Rezepttext kopieren und unten bei „Rezepttext einfügen“ einfügen.")
     return {"title": title, "text": text[:15000], "structured": False}
 
 

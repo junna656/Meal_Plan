@@ -443,7 +443,10 @@ function openRecipe(r){
   r=r||{id:'',name:'',tags:[],steps:'',ing:[{}]};
   $('#rf').innerHTML=`<h2 style="margin-top:0">${r.id?'Rezept bearbeiten':'Neues Rezept'}</h2>${r.id&&usage?`<p class="rstat">${useText(r.id).join(' · ')}${useOf(r.id).last?` (${pDate(useOf(r.id).last).toLocaleDateString('de-DE',{day:'numeric',month:'short',year:'numeric'})})`:''}</p>`:''}
   ${ki?`<label for="rl">Rezept aus Link übernehmen</label><div class="row"><input id="rl" type="url" inputmode="url" placeholder="https://www.chefkoch.de/rezepte/…" value="${esc(r.src||'')}" style="flex:1 1 200px"><button type="button" class="pri" id="linkfill">Holen</button></div>
-  <p class="meta" id="linkstat" style="margin:6px 0 0">${r.src&&/^https:\/\//.test(r.src)?`<a href="${esc(r.src)}" target="_blank" rel="noopener" style="color:var(--tom)">Original-Rezept öffnen</a>`:'Link einfügen – die KI übernimmt Zutaten und Zubereitung, umgerechnet auf eine Portion.'}</p>`:''}
+  <p class="meta" id="linkstat" style="margin:6px 0 0">${r.src&&/^https:\/\//.test(r.src)?`<a href="${esc(r.src)}" target="_blank" rel="noopener" style="color:var(--tom)">Original-Rezept öffnen</a>`:'Link einfügen – die KI übernimmt Zutaten und Zubereitung, umgerechnet auf eine Portion.'}</p>
+  <details style="margin-top:8px"${r.id?'':' open'}><summary class="meta">Rezepttext einfügen (z. B. aus Instagram, TikTok, WhatsApp)</summary>
+  <textarea id="rtx" placeholder="Beschreibung oder Rezept kopieren und hier einfügen" aria-label="Rezepttext" style="width:100%;min-height:90px;margin-top:6px"></textarea>
+  <div class="row"><button type="button" class="pri" id="textfill">Text übernehmen</button><span class="meta">Den Link oben kannst du zusätzlich als Quelle eintragen.</span></div></details>`:''}
   <label for="rn">Name</label><input id="rn" required value="${esc(r.name)}" style="width:100%">
   ${ki?'<div class="row" style="margin-top:8px"><button type="button" class="pri" id="kifill">Mit KI ausfüllen</button><span class="meta" id="kistat">Titel eingeben, dann ausfüllen lassen.</span></div>':''}
   <label for="rt">Schlagwörter (mit Komma)</label><input id="rt" value="${esc((r.tags||[]).join(', '))}" style="width:100%">
@@ -512,13 +515,22 @@ async function chatSend(b){const inp=$('#chatin'),t=inp.value.trim();if(!t)retur
     if(!$('#ov').classList.contains('on'))return;fillForm(x);chat.push({role:'ai',text:String(res?.reply||'Rezept angepasst.').slice(0,500)})}
   catch(e){chat.push({role:'ai',text:sErr(e)})}
   finally{b.disabled=false;renderChat()}}
+const TAKE=(src,txt)=>`${RULES()}\nHier ist ein Rezept ${src}. Übernimm es möglichst originalgetreu auf Deutsch (Name, Zutaten, Zubereitung als kurze nummerierte Schritte). Rechne alle Mengen auf EINE Erwachsenenportion um (Portionenzahl im Text beachten, sonst sinnvoll schätzen). Zutaten ohne Menge sinnvoll schätzen. Wenn das Gericht Fleisch oder Fisch enthält, ergänze eine passende "veg"-Ersatzzutat. Gib 1–3 kurze Schlagwörter.\n\nRezepttext:\n${txt}\n\nAntworte nur mit einem JSON-Objekt dieser Form: ${FMT}`;
+async function takeRecipe(prompt,st){st.textContent='Die KI übernimmt das Rezept …';
+  const x=clean(await kiJson(prompt));
+  if(!x)throw new Error('Kein brauchbares Rezept erkannt');if(!$('#ov').classList.contains('on'))return;
+  fillForm(x);st.textContent='Fertig – bitte prüfen und speichern.'}
 async function linkFill(b){const url=$('#rl').value.trim(),st=$('#linkstat');
   if(!/^https?:\/\/\S+\.\S+/.test(url)){st.textContent='Bitte einen vollständigen Link eingeben (https://…).';$('#rl').focus();return}
   b.disabled=true;st.textContent='Seite wird geladen …';
-  try{const pg=await api('POST','api/link',{url});if(!$('#ov').classList.contains('on'))return;st.textContent='Die KI übernimmt das Rezept …';
-    const x=clean(await kiJson(`${RULES()}\nHier ist ein Rezept von einer Webseite. Übernimm es möglichst originalgetreu auf Deutsch (Name, Zutaten, Zubereitung als kurze nummerierte Schritte). Rechne alle Mengen auf EINE Erwachsenenportion um (Portionenzahl der Seite beachten, sonst sinnvoll schätzen). Zutaten ohne Menge sinnvoll schätzen. Wenn das Gericht Fleisch oder Fisch enthält, ergänze eine passende "veg"-Ersatzzutat. Gib 1–3 kurze Schlagwörter.\n\nRezept von ${url}:\n${pg.text}\n\nAntworte nur mit einem JSON-Objekt dieser Form: ${FMT}`));
-    if(!x)throw new Error('Kein brauchbares Rezept erkannt');if(!$('#ov').classList.contains('on'))return;
-    fillForm(x);st.textContent='Fertig – bitte prüfen und speichern.'}
+  try{const pg=await api('POST','api/link',{url});if(!$('#ov').classList.contains('on'))return;
+    await takeRecipe(TAKE(`von ${url}`,pg.text),st)}
+  catch(e){st.textContent=sErr(e);if(/einfügen/.test(e.message||'')){const d=$('#rtx')?.closest('details');if(d)d.open=true}}
+  finally{b.disabled=false}}
+async function textFill(b){const t=$('#rtx').value.trim(),st=$('#linkstat'),url=$('#rl').value.trim();
+  if(t.length<20){st.textContent='Bitte zuerst den Rezepttext einfügen.';$('#rtx').focus();return}
+  b.disabled=true;
+  try{await takeRecipe(TAKE(url?`aus einem Beitrag (${url})`:'aus einem eingefügten Text',t.slice(0,15000)),st)}
   catch(e){st.textContent=sErr(e)}finally{b.disabled=false}}
 async function kiFill(b){const name=$('#rn').value.trim(),st=$('#kistat');if(!name){st.textContent='Bitte erst einen Titel eingeben.';$('#rn').focus();return}
   b.disabled=true;st.textContent='Die KI schreibt das Rezept …';
@@ -569,6 +581,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.dataset.endvote)setDay(b.dataset.endvote,{cands:null,votes:null,voting:null});
   else if(b.id==='kifill')kiFill(b);
   else if(b.id==='linkfill')linkFill(b);
+  else if(b.id==='textfill')textFill(b);
   else if(b.id==='newlink'){openRecipe();$('#rl')?.focus()}
   else if(b.id==='chatsend')chatSend(b);
   else if(b.id==='ideas')getIdeas();

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.20.0
+- Instagram-Links bei „Rezept aus Link übernehmen“: Die Bildunterschrift des Beitrags wird abgerufen und von der KI als Rezept übernommen. Klappt nur, wenn das Rezept in der Beschreibung steht und Instagram den Text herausgibt.
+- Neues Feld „Rezepttext einfügen“ im Rezeptformular: kopierten Text (Instagram, TikTok, WhatsApp, …) einfügen, die KI macht daraus ein Rezept für eine Portion. Der Link oben wird als Quelle gespeichert.
+- Andere Seiten ohne Rezeptdaten: Die Seitenbeschreibung wird mitgelesen; schlägt der Abruf fehl, öffnet sich das Textfeld.
+
 ## 1.19.0
 - Woche: Ein geplantes Gericht antippen öffnet direkt das Rezept zum Kochen, mit den Mengen für die Leute, die an diesem Abend mitessen (umschaltbar auf 1 Portion). Umplanen über den Stift rechts.
 
