@@ -281,10 +281,14 @@ function voteBlock(k,d,att){const v=d.votes||{},n={};for(const id of Object.valu
   <button class="pri" data-decide="${k}"${cands.length?'':' disabled'}>Entscheiden</button><button data-vclose="${k}">Einklappen</button><button data-endvote="${k}">Abbrechen</button></div>`}${lk?`<button data-vclose="${k}">Einklappen</button>`:''}</div>`}
 function suggest(k,taken){
   const att=attOf(k),used=new Set([...Object.values(plan.days||{}),...Object.values(prevPlan.days||{})].map(d=>d?.r).concat(taken||[]));
-  const pool=recipes.filter(r=>fits(r,att));const fresh=pool.filter(r=>!used.has(r.id));
+  const pool=recipes.filter(r=>fits(r,att));const fresh=pool.filter(r=>!used.has(r.id)&&!useOf(r.id).next);
   const wished=new Set(wishes.filter(w=>!w.done&&w.r).map(w=>w.r)),wf=fresh.filter(r=>wished.has(r.id));
   const list=wf.length?wf:fresh.length?fresh:pool;
-  return list.length?list[Math.floor(Math.random()*list.length)].id:null}
+  return pickWeighted(list)?.id||null}
+// Zufällig, aber was lange nicht gekocht wurde, kommt öfter dran (nie gekocht zählt wie vor 2 Monaten)
+const sinceDays=id=>{const u=useOf(id);return u.last?Math.min(180,Math.max(1,(day0()-pDate(u.last))/864e5)):60};
+function pickWeighted(list){if(!list.length)return null;const w=list.map(r=>sinceDays(r.id)**1.5);let x=Math.random()*w.reduce((a,b)=>a+b,0);
+  for(let i=0;i<list.length;i++){x-=w[i];if(x<0)return list[i]}return list[list.length-1]}
 
 // ---- Einkauf ----
 function fmtQ(q,u){if(u==='g'||u==='ml'){const v=q<50?Math.ceil(q/5)*5:Math.ceil(q/10)*10;return v>=1000?nf(v/1000)+(u==='g'?' kg':' l'):v+' '+u}return nf(u==='Stk'?Math.ceil(q-0.05):Math.ceil(q*2)/2)+' '+u}
@@ -426,7 +430,7 @@ function renderRecipes(){
   <div class="tiles" style="margin-top:10px">${ideas.map((x,i)=>`<div class="tile idea2"><div class="tn" style="padding:12px 12px 0">${esc(x.name)}</div><p class="meta" style="padding:0 12px;margin:4px 0">${esc(x.why)}</p>
    <div class="row" style="padding:0 12px 12px"><button data-take="${i}"${x.added?' disabled':''}>${x.added?'Gespeichert':'Übernehmen'}</button></div></div>`).join('')}</div>`:''}
   <details class="note" style="margin-top:18px"><summary>Rezepte als Text importieren</summary><p>Ein JSON-Rezept oder eine Liste davon einfügen, z. B. von Claude erstellt.</p><textarea id="imp" style="width:100%;min-height:120px" aria-label="Rezept-JSON"></textarea><button id="impb">Importieren</button> <span id="impm"></span></details>
-  <p class="note" style="margin-top:18px">Rezept antippen zum Ansehen und Bearbeiten, Herz zum Wünschen. Gezählt wird, wie oft ein Rezept an vergangenen Abenden auf dem Plan stand. Wünsche kommen bei „Vorschlag“ und „Leere Abende füllen“ zuerst dran; Wünsche für einen Tag landen dort in der Abstimmung.</p>`}
+  <p class="note" style="margin-top:18px">Rezept antippen zum Ansehen und Bearbeiten, Herz zum Wünschen. Gezählt wird, wie oft ein Rezept an vergangenen Abenden auf dem Plan stand. Wünsche kommen bei „Vorschlag“ und „Leere Abende füllen“ zuerst dran, danach bevorzugt, was lange nicht gekocht wurde; Wünsche für einen Tag landen dort in der Abstimmung.</p>`}
 function ingRow(x={}){return `<div class="ing"><input class="n" placeholder="Zutat" value="${esc(x.n)}" aria-label="Zutat"><input class="q" type="number" step="any" min="0" placeholder="Menge" value="${esc(x.q)}" aria-label="Menge"><select class="u" aria-label="Einheit">${UNITS.map(u=>`<option${u===x.u?' selected':''}>${u}</option>`).join('')}</select><select class="t" aria-label="Art">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}"${k===(x.t||'all')?' selected':''}>${v}</option>`).join('')}</select><button type="button" class="del" aria-label="Zeile löschen">✕</button></div>`}
 function openRecipe(r){
   r=r||{id:'',name:'',tags:[],steps:'',ing:[{}]};

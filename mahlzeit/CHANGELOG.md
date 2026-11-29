@@ -5,6 +5,7 @@
 - Filter-Chips über der Liste: Vegetarisch, Fleisch, Gewünscht, Nie gekocht und alle Schlagwörter (mit Anzahl).
 - Sortieren nach Name, am häufigsten gekocht, lange nicht gekocht oder neu dazu; bei A–Z mit Buchstaben-Überschriften. Filter und Sortierung bleiben auf dem Gerät gespeichert.
 - Neu: Zähler pro Rezept („5× gekocht · zuletzt vor 3 Wochen · geplant Do“), auch im Rezept-Fenster. Gezählt werden vergangene Abende aus allen gespeicherten Wochenplänen, also auch rückwirkend; feste Abende mit gleichnamigem Rezept zählen mit, Umplanen verfälscht nichts.
+- „Vorschlag“ und „Leere Abende füllen“ bevorzugen Rezepte, die lange nicht gekocht wurden (weiter mit Zufall; Wünsche bleiben vorne). Rezepte, die schon für einen späteren Abend geplant sind, werden nicht nochmal vorgeschlagen.
 - Behoben: Feste Abende wurden vom Server (Samstags-Push, Einkaufsliste in HA) nicht erkannt, wenn `tag`/`wenn` als Liste eingetragen waren.
 
 ## 1.16.0
