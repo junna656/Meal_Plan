@@ -59,6 +59,7 @@ details.doneb{margin-top:22px}details.doneb>summary{cursor:pointer;font-weight:7
 .list .q{margin-left:auto;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
 .list li.done label{text-decoration:line-through;color:var(--soft)}
 .list .from{font-size:13px;color:var(--soft)}
+.list li button[data-exdel]{min-width:44px;min-height:44px;border:0;background:none;color:var(--soft);font-size:16px}
 .add{display:flex;gap:8px;margin:16px 0}
 .add input,.f input,.f select,.f textarea{flex:1;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 10px}
 h2{font-size:24px;line-height:1.1;margin:26px 0 8px}
@@ -295,19 +296,19 @@ function catOf(n){const s=String(n).toLowerCase();for(const c of CATS.slice(0,-1
 const CORDER=['obst','brot','kuehl','fleisch','trocken','kons','tk','sonst'];
 let doneOpen=false,wakeLock=null;
 const shopRow=(x,ch)=>`<li class="${ch?'done':''}"><input type="checkbox" id="c-${esc(x.key)}" data-ck="${esc(x.key)}"${ch?' checked':''}><label for="c-${esc(x.key)}">${esc(x.n)} <span class="from">${esc([...x.days].join(', '))}</span><span class="q">${esc(qtxt(x))}</span></label></li>`;
-const exRow=x=>`<li class="${x.done?'done':''}"><input type="checkbox" id="e-${esc(x.id)}" data-ex="${esc(x.id)}"${x.done?' checked':''}><label for="e-${esc(x.id)}">${esc(x.t)}</label><button data-exdel="${esc(x.id)}" aria-label="Entfernen">✕</button></li>`;
+const exRow=x=>`<li class="${x.done?'done':''}"><input type="checkbox" id="e-${esc(x.id)}" data-ex="${esc(x.id)}"${x.done?' checked':''}><label for="e-${esc(x.id)}">${esc(x.t)} <span class="from">eigenes</span></label><button data-exdel="${esc(x.id)}" aria-label="Entfernen">✕</button></li>`;
 function renderShop(){
   const it=shopItems(),ch=shop.checked||{},ex=shop.extras||[];
   const openIt=it.filter(x=>!ch[x.key]),doneIt=it.filter(x=>ch[x.key]),openEx=ex.filter(x=>!x.done),doneEx=ex.filter(x=>x.done);
   const total=it.length+ex.length,done=doneIt.length+doneEx.length,open=total-done;
   const sd=shopDays(),win=sd.length?`${sd[0].name.slice(0,2)}, ${dfmt(sd[0].date)} bis ${sd[sd.length-1].name.slice(0,2)}, ${dfmt(sd[sd.length-1].date)}`:'–';
-  const g={};for(const x of openIt){const c=catOf(x.n);(g[c[0]]=g[c[0]]||{c,xs:[]}).xs.push(x)}
+  const g={};for(const x of openIt){const c=catOf(x.n);(g[c[0]]=g[c[0]]||{c,xs:[]}).xs.push(shopRow(x,false))}
+  for(const x of openEx){const c=catOf(x.t);(g[c[0]]=g[c[0]]||{c,xs:[]}).xs.push(exRow(x))}
   $('#v-einkauf').innerHTML=`<p class="note">Samstagseinkauf am ${dfmt(add(mon,-2))} für ${win}, Mengen nach den Personen am Tisch. Donnerstag und Freitag kauft ihr frisch.</p>
   <h2>${total?(open?open+' Dinge offen':'Alles erledigt'):'Noch nichts zu kaufen'}</h2>
   ${total?`<div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}" aria-label="Fortschritt"><i style="width:${Math.round(done/total*100)}%"></i></div><p class="meta">${done} von ${total} erledigt</p>`:''}
-  ${it.length?CORDER.filter(k=>g[k]).map(k=>{const{c,xs}=g[k];return `<div class="cat"><i class="ti ${c[2]}" aria-hidden="true"></i>${c[1]}</div><ul class="list">${xs.map(x=>shopRow(x,false)).join('')}</ul>`}).join(''):'<p class="note">Plane erst ein paar Abende, dann erscheint hier die Liste.</p>'}
-  <div class="cat"><i class="ti ti-plus" aria-hidden="true"></i>Extra</div><form class="add" id="exf"><input id="ext" placeholder="z. B. Milch, Brot" aria-label="Extra-Artikel"><button class="pri">Dazu</button></form>
-  <ul class="list">${openEx.map(exRow).join('')}</ul>
+  <form class="add" id="exf"><input id="ext" placeholder="Eigenes dazu, z. B. Milch, 2 Brot" aria-label="Eigenen Artikel hinzufügen" enterkeyhint="done" autocomplete="off"><button class="pri">Dazu</button></form>
+  ${openIt.length||openEx.length?CORDER.filter(k=>g[k]).map(k=>{const{c,xs}=g[k];return `<div class="cat"><i class="ti ${c[2]}" aria-hidden="true"></i>${c[1]}</div><ul class="list">${xs.join('')}</ul>`}).join(''):it.length||ex.length?'':'<p class="note">Plane ein paar Abende oder trag oben eigene Dinge ein, dann erscheint hier die Liste.</p>'}
   ${done?`<details class="doneb" id="doneb"${doneOpen?' open':''}><summary>Erledigt (${done})</summary><ul class="list">${doneIt.map(x=>shopRow(x,true)).join('')}${doneEx.map(exRow).join('')}</ul></details>`:''}
   <div class="bar">${CFG.todo?'<button class="pri" id="todo">In HA-Einkaufsliste</button>':''}<button id="copy">Liste kopieren</button><button id="reset">Haken zurücksetzen</button></div>`;
   $('#doneb')?.addEventListener('toggle',e=>{doneOpen=e.target.open})}
@@ -471,7 +472,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.id==='prev'||b.id==='next'){mon=add(mon,b.id==='prev'?-7:7);rev='';derive();render();poll()}
   else if(b.dataset.exdel){shop={...shop,extras:(shop.extras||[]).filter(x=>x.id!==b.dataset.exdel)};save('shop/'+wid(mon),shop);render()}
   else if(b.id==='reset'){shop={...shop,checked:{},extras:(shop.extras||[]).map(x=>({...x,done:false}))};save('shop/'+wid(mon),shop);render()}
-  else if(b.id==='copy'){const ch=shop.checked||{},g={};for(const x of shopItems().filter(x=>!ch[x.key])){const c=catOf(x.n);(g[c[0]]=g[c[0]]||[c[1]]).push(`- ${x.n}: ${qtxt(x)}`)}const ex=(shop.extras||[]).filter(x=>!x.done).map(x=>'- '+x.t);const txt=CORDER.filter(k=>g[k]).map(k=>g[k].join('\n')).concat(ex.length?['Extra\n'+ex.join('\n')]:[]).join('\n\n');navigator.clipboard?.writeText(txt).then(()=>{b.textContent='Kopiert'},()=>{b.textContent='Kopieren nicht möglich'})}
+  else if(b.id==='copy'){const ch=shop.checked||{},g={};const put=(n,l)=>{const c=catOf(n);(g[c[0]]=g[c[0]]||[c[1]]).push(l)};for(const x of shopItems().filter(x=>!ch[x.key]))put(x.n,`- ${x.n}: ${qtxt(x)}`);for(const x of(shop.extras||[]).filter(x=>!x.done))put(x.t,'- '+x.t);const txt=CORDER.filter(k=>g[k]).map(k=>g[k].join('\n')).join('\n\n');navigator.clipboard?.writeText(txt).then(()=>{b.textContent='Kopiert'},()=>{b.textContent='Kopieren nicht möglich'})}
   else if(b.id==='newr')openRecipe();
   else if(b.dataset.edit)openRecipe(rById(b.dataset.edit));
   else if(b.id==='addi')$('#ings').insertAdjacentHTML('beforeend',ingRow());
@@ -481,7 +482,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.id==='rdelyes'){del('recipes/'+$('#rf').dataset.id);closeR()}});
 document.addEventListener('input',e=>{if(e.target.id==='rq'){q=e.target.value;const pos=e.target.selectionStart;renderRecipes();const n=$('#rq');n.focus();try{n.setSelectionRange(pos,pos)}catch(_){}}});
 document.addEventListener('submit',e=>{e.preventDefault();
-  if(e.target.id==='exf'){const v=$('#ext').value.trim();if(!v)return;shop={...shop,extras:[...(shop.extras||[]),{id:Date.now().toString(36),t:v,done:false}]};save('shop/'+wid(mon),shop);render();$('#ext').focus()}
+  if(e.target.id==='exf'){const have=new Set((shop.extras||[]).filter(x=>!x.done).map(x=>x.t.toLowerCase()));const vs=$('#ext').value.split(/[,;\n]/).map(x=>x.trim().slice(0,100)).filter(x=>x&&!have.has(x.toLowerCase()));if(!vs.length){$('#ext').value='';return}const t0=Date.now();shop={...shop,extras:[...(shop.extras||[]),...vs.map((t,i)=>({id:(t0+i).toString(36),t,done:false}))]};save('shop/'+wid(mon),shop);render();$('#ext').focus()}
   if(e.target.id==='rf'){
     const ing=[...document.querySelectorAll('#ings .ing')].map(r=>({n:r.querySelector('.n').value.trim(),q:parseFloat(r.querySelector('.q').value)||0,u:r.querySelector('.u').value,t:r.querySelector('.t').value})).filter(x=>x.n);
     const src=($('#rl')?.value||$('#rf').dataset.src||'').trim();

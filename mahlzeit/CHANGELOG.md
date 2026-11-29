@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.15.0
+- Eigene Dinge hinzufügen: Eingabefeld oben im Einkauf, mehrere auf einmal mit Komma („Milch, 2 Brot“), doppelte offene Einträge werden ignoriert.
+- Eigene Einträge erscheinen im passenden Supermarkt-Bereich (markiert mit „eigenes“, ✕ zum Löschen), auch beim Kopieren der Liste.
+
 ## 1.14.0
 - Einkauf direkt in der App: Fortschrittsbalken („12 von 30 erledigt“), Abgehaktes rutscht in einen einklappbaren Bereich „Erledigt“ unten, größere Zeilen zum Antippen, Bildschirm bleibt im Einkauf-Tab an (wo der Browser das erlaubt).
 - Gleiche Zutaten werden zusammengefasst, auch bei Einzahl/Mehrzahl oder anderer Schreibweise (z. B. Zwiebel/Zwiebeln); EL und TL werden zusammengerechnet, andere Einheiten stehen in einer Zeile („200 g + 2 EL“). Bereits gesetzte Haken der laufenden Woche müssen einmal neu gesetzt werden.
