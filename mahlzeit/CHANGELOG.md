@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.14.0
+- Einkauf direkt in der App: Fortschrittsbalken („12 von 30 erledigt“), Abgehaktes rutscht in einen einklappbaren Bereich „Erledigt“ unten, größere Zeilen zum Antippen, Bildschirm bleibt im Einkauf-Tab an (wo der Browser das erlaubt).
+- Gleiche Zutaten werden zusammengefasst, auch bei Einzahl/Mehrzahl oder anderer Schreibweise (z. B. Zwiebel/Zwiebeln); EL und TL werden zusammengerechnet, andere Einheiten stehen in einer Zeile („200 g + 2 EL“). Bereits gesetzte Haken der laufenden Woche müssen einmal neu gesetzt werden.
+- Samstags-Push nennt die Zahl der offenen Dinge und öffnet beim Antippen den Einkauf-Tab.
+
 ## 1.13.1
 - KI-Vorgaben ohne „kinderfreundlich“.
 

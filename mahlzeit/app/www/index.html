@@ -51,9 +51,11 @@ main{padding:20px max(5vw,16px) 48px}
 .ok{color:var(--veg);font-weight:600;font-size:14px}
 .bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:22px;align-items:center}
 .list{list-style:none;padding:0;margin:0}
-.list li{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
-.list input[type=checkbox]{width:24px;height:24px;accent-color:var(--tom);flex:none}
-.list label{flex:1;display:flex;gap:10px;align-items:baseline;cursor:pointer}
+.list li{display:flex;gap:12px;align-items:center;padding:0;border-bottom:1px solid var(--line)}
+.list input[type=checkbox]{width:26px;height:26px;accent-color:var(--tom);flex:none}
+.list label{flex:1;display:flex;gap:10px;align-items:baseline;cursor:pointer;padding:14px 0;min-height:52px;box-sizing:border-box;font-size:17px;-webkit-tap-highlight-color:transparent}
+.prog{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:6px 0 4px}.prog i{display:block;height:100%;background:var(--tom);transition:width .3s}
+details.doneb{margin-top:22px}details.doneb>summary{cursor:pointer;font-weight:700;color:var(--soft);padding:10px 0;min-height:44px}
 .list .q{margin-left:auto;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
 .list li.done label{text-decoration:line-through;color:var(--soft)}
 .list .from{font-size:13px;color:var(--soft)}
@@ -268,11 +270,16 @@ function fmtQ(q,u){if(u==='g'||u==='ml'){const v=q<50?Math.ceil(q/5)*5:Math.ceil
 // Samstagseinkauf vor der Planwoche: Sa+So der Woche davor, Mo–Mi der Planwoche. Do und Fr kauft ihr frisch.
 const SHOP_WIN=[[-1,'sa'],[-1,'so'],[0,'mo'],[0,'di'],[0,'mi']];
 const shopDays=()=>SHOP_WIN.filter(([,k])=>DAYS.some(d=>d[0]===k)).map(([w,k])=>{const m=w?add(mon,-7):mon,P=w?prevPlan:plan,d=ALLDAYS.find(x=>x[0]===k);return{k,name:d[1],m,P,date:add(m,ALLDAYS.indexOf(d))}});
+// Gleiche Zutaten zusammenfassen: Groß-/Kleinschreibung und Pluralendung; EL und TL zusammen.
+const stem=n=>String(n).toLowerCase().replace(/[^a-z0-9äöüß]+/g,' ').trim().split(' ').map(w=>w.length>4?w.replace(/(en|n|e|s)$/,''):w).join('-');
+function mergeUnits(qs){const o={...qs};if(o.EL&&o.TL){o.EL+=o.TL/3;delete o.TL}return o}
+const UORDER=['Stk','g','ml','Pck','Bund','EL','TL'];
+const qtxt=x=>Object.entries(mergeUnits(x.qs)).sort((a,b)=>UORDER.indexOf(a[0])-UORDER.indexOf(b[0])).map(([u,q])=>fmtQ(q,u)).join(' + ');
 function shopItems(){
   const m=new Map();
   shopDays().forEach(({k,name,m:wm,P})=>{const r=effR(k,wm,P);if(!r)return;const p=portions(attOf(k,wm,P));
     for(const x of r.ing||[]){const n=x.t==='meat'?(hasAlt(r)?p.meat:p.tot):x.t==='veg'?p.veg:p.tot;const q=(+x.q||0)*n;if(q<=0)continue;
-      const key=(x.n+'|'+x.u).toLowerCase().replace(/[^a-z0-9äöüß|]+/g,'-');const e=m.get(key)||{key,n:x.n,u:x.u,q:0,days:new Set()};e.q+=q;e.days.add(name.slice(0,2));m.set(key,e)}});
+      const key=stem(x.n)||'x';const e=m.get(key)||{key,n:String(x.n).trim(),qs:{},days:new Set()};e.qs[x.u]=(e.qs[x.u]||0)+q;e.days.add(name.slice(0,2));m.set(key,e)}});
   return[...m.values()].sort((a,b)=>a.n.localeCompare(b.n,'de'))}
 const CATS=[
  ['tk','Tiefkühl','ti-snowflake',/tiefkühl|\btk\b|gefroren/],
@@ -286,16 +293,29 @@ const OTHER=['sonst','Sonstiges','ti-basket'];
 function catOf(n){const s=String(n).toLowerCase();for(const c of CATS.slice(0,-1))if(c[3].test(s))return c;
   return /tomate|gurke|salat|paprika|zucchini|möhre|karotte|kartoffel|zwiebel|knoblauch|brokkoli|spinat|kräuter|schnittlauch|petersilie|basilikum|koriander|lauch|pilz|champignon|apfel|banane|zitrone|limette|ingwer|aubergine|kohl|kürbis|avocado|radieschen|sellerie|blumenkohl|erbsen|beeren|obst|gemüse|rucola|chili|birne|orange|trauben|mango/.test(s)?CATS[CATS.length-1]:OTHER}
 const CORDER=['obst','brot','kuehl','fleisch','trocken','kons','tk','sonst'];
+let doneOpen=false,wakeLock=null;
+const shopRow=(x,ch)=>`<li class="${ch?'done':''}"><input type="checkbox" id="c-${esc(x.key)}" data-ck="${esc(x.key)}"${ch?' checked':''}><label for="c-${esc(x.key)}">${esc(x.n)} <span class="from">${esc([...x.days].join(', '))}</span><span class="q">${esc(qtxt(x))}</span></label></li>`;
+const exRow=x=>`<li class="${x.done?'done':''}"><input type="checkbox" id="e-${esc(x.id)}" data-ex="${esc(x.id)}"${x.done?' checked':''}><label for="e-${esc(x.id)}">${esc(x.t)}</label><button data-exdel="${esc(x.id)}" aria-label="Entfernen">✕</button></li>`;
 function renderShop(){
   const it=shopItems(),ch=shop.checked||{},ex=shop.extras||[];
-  const open=it.filter(x=>!ch[x.key]).length+ex.filter(x=>!x.done).length;
+  const openIt=it.filter(x=>!ch[x.key]),doneIt=it.filter(x=>ch[x.key]),openEx=ex.filter(x=>!x.done),doneEx=ex.filter(x=>x.done);
+  const total=it.length+ex.length,done=doneIt.length+doneEx.length,open=total-done;
   const sd=shopDays(),win=sd.length?`${sd[0].name.slice(0,2)}, ${dfmt(sd[0].date)} bis ${sd[sd.length-1].name.slice(0,2)}, ${dfmt(sd[sd.length-1].date)}`:'–';
+  const g={};for(const x of openIt){const c=catOf(x.n);(g[c[0]]=g[c[0]]||{c,xs:[]}).xs.push(x)}
   $('#v-einkauf').innerHTML=`<p class="note">Samstagseinkauf am ${dfmt(add(mon,-2))} für ${win}, Mengen nach den Personen am Tisch. Donnerstag und Freitag kauft ihr frisch.</p>
-  <h2>${open?open+' Dinge offen':'Alles erledigt'}</h2>
-  ${it.length?(()=>{const g={};for(const x of it){const c=catOf(x.n);(g[c[0]]=g[c[0]]||{c,xs:[]}).xs.push(x)}return CORDER.filter(k=>g[k]).map(k=>{const{c,xs}=g[k];return `<div class="cat"><i class="ti ${c[2]}" aria-hidden="true"></i>${c[1]}</div><ul class="list">${xs.map(x=>`<li class="${ch[x.key]?'done':''}"><input type="checkbox" id="c-${esc(x.key)}" data-ck="${esc(x.key)}"${ch[x.key]?' checked':''}><label for="c-${esc(x.key)}">${esc(x.n)} <span class="from">${esc([...x.days].join(', '))}</span><span class="q">${esc(fmtQ(x.q,x.u))}</span></label></li>`).join('')}</ul>`}).join('')})():'<p class="note">Plane erst ein paar Abende, dann erscheint hier die Liste.</p>'}
-  <h2>Extra</h2><form class="add" id="exf"><input id="ext" placeholder="z. B. Milch, Brot" aria-label="Extra-Artikel"><button class="pri">Dazu</button></form>
-  <ul class="list">${ex.map(x=>`<li class="${x.done?'done':''}"><input type="checkbox" id="e-${esc(x.id)}" data-ex="${esc(x.id)}"${x.done?' checked':''}><label for="e-${esc(x.id)}">${esc(x.t)}</label><button data-exdel="${esc(x.id)}" aria-label="Entfernen">✕</button></li>`).join('')}</ul>
-  <div class="bar">${CFG.todo?'<button class="pri" id="todo">In HA-Einkaufsliste</button>':''}<button id="copy">Liste kopieren</button><button id="reset">Haken zurücksetzen</button></div>`}
+  <h2>${total?(open?open+' Dinge offen':'Alles erledigt'):'Noch nichts zu kaufen'}</h2>
+  ${total?`<div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}" aria-label="Fortschritt"><i style="width:${Math.round(done/total*100)}%"></i></div><p class="meta">${done} von ${total} erledigt</p>`:''}
+  ${it.length?CORDER.filter(k=>g[k]).map(k=>{const{c,xs}=g[k];return `<div class="cat"><i class="ti ${c[2]}" aria-hidden="true"></i>${c[1]}</div><ul class="list">${xs.map(x=>shopRow(x,false)).join('')}</ul>`}).join(''):'<p class="note">Plane erst ein paar Abende, dann erscheint hier die Liste.</p>'}
+  <div class="cat"><i class="ti ti-plus" aria-hidden="true"></i>Extra</div><form class="add" id="exf"><input id="ext" placeholder="z. B. Milch, Brot" aria-label="Extra-Artikel"><button class="pri">Dazu</button></form>
+  <ul class="list">${openEx.map(exRow).join('')}</ul>
+  ${done?`<details class="doneb" id="doneb"${doneOpen?' open':''}><summary>Erledigt (${done})</summary><ul class="list">${doneIt.map(x=>shopRow(x,true)).join('')}${doneEx.map(exRow).join('')}</ul></details>`:''}
+  <div class="bar">${CFG.todo?'<button class="pri" id="todo">In HA-Einkaufsliste</button>':''}<button id="copy">Liste kopieren</button><button id="reset">Haken zurücksetzen</button></div>`;
+  $('#doneb')?.addEventListener('toggle',e=>{doneOpen=e.target.open})}
+// Bildschirm bleibt an, solange der Einkauf offen ist
+async function keepAwake(){const want=tab()==='einkauf'&&!document.hidden;
+  try{if(want&&!wakeLock&&navigator.wakeLock){wakeLock=await navigator.wakeLock.request('screen');wakeLock.addEventListener('release',()=>{wakeLock=null})}
+    else if(!want&&wakeLock){await wakeLock.release();wakeLock=null}}catch(e){wakeLock=null}}
+addEventListener('hashchange',keepAwake);document.addEventListener('visibilitychange',keepAwake);
 
 // ---- Rezepte ----
 let wOpen='',q='';
@@ -443,7 +463,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.id==='chatsend')chatSend(b);
   else if(b.id==='ideas')getIdeas();
   else if(b.id==='impb'){let n=0;try{let v=parseJSON($('#imp').value);for(const x of(Array.isArray(v)?v:[v]).map(clean).filter(Boolean)){save('recipes/'+slug(x.name),{name:x.name,tags:x.tags,steps:x.steps,ing:x.ing});n++}$('#impm').textContent=n?n+' Rezept(e) importiert':'Nichts Brauchbares gefunden';if(n)$('#imp').value=''}catch(e){$('#impm').textContent=e.message}}
-  else if(b.id==='todo'){const ch=shop.checked||{};const items=shopItems().filter(x=>!ch[x.key]).map(x=>`${x.n} (${fmtQ(x.q,x.u)})`).concat((shop.extras||[]).filter(x=>!x.done).map(x=>x.t));b.disabled=true;api('POST','api/todo',{items}).then(d=>{b.textContent=d.added+' Einträge übernommen'},e=>{b.disabled=false;msg(e.message)})}
+  else if(b.id==='todo'){const ch=shop.checked||{};const items=shopItems().filter(x=>!ch[x.key]).map(x=>`${x.n} (${qtxt(x)})`).concat((shop.extras||[]).filter(x=>!x.done).map(x=>x.t));b.disabled=true;api('POST','api/todo',{items}).then(d=>{b.textContent=d.added+' Einträge übernommen'},e=>{b.disabled=false;msg(e.message)})}
   else if(b.dataset.take){const x=ideas[+b.dataset.take];if(x&&!x.added){save('recipes/'+slug(x.name),{name:x.name,tags:x.tags,steps:x.steps,ing:x.ing});x.added=true;render()}}
   else if(b.dataset.wclaude)recipeFromWish(b.dataset.wclaude,b);
   else if(b.dataset.wself){const w=wishes.find(x=>x.id===b.dataset.wself);if(w){pendingWish=w.id;openRecipe({id:'',name:w.text,tags:[],steps:'',ing:[{}]})}}
@@ -451,7 +471,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.id==='prev'||b.id==='next'){mon=add(mon,b.id==='prev'?-7:7);rev='';derive();render();poll()}
   else if(b.dataset.exdel){shop={...shop,extras:(shop.extras||[]).filter(x=>x.id!==b.dataset.exdel)};save('shop/'+wid(mon),shop);render()}
   else if(b.id==='reset'){shop={...shop,checked:{},extras:(shop.extras||[]).map(x=>({...x,done:false}))};save('shop/'+wid(mon),shop);render()}
-  else if(b.id==='copy'){const ch=shop.checked||{},g={};for(const x of shopItems().filter(x=>!ch[x.key])){const c=catOf(x.n);(g[c[0]]=g[c[0]]||[c[1]]).push(`- ${x.n}: ${fmtQ(x.q,x.u)}`)}const ex=(shop.extras||[]).filter(x=>!x.done).map(x=>'- '+x.t);const txt=CORDER.filter(k=>g[k]).map(k=>g[k].join('\n')).concat(ex.length?['Extra\n'+ex.join('\n')]:[]).join('\n\n');navigator.clipboard?.writeText(txt).then(()=>{b.textContent='Kopiert'},()=>{b.textContent='Kopieren nicht möglich'})}
+  else if(b.id==='copy'){const ch=shop.checked||{},g={};for(const x of shopItems().filter(x=>!ch[x.key])){const c=catOf(x.n);(g[c[0]]=g[c[0]]||[c[1]]).push(`- ${x.n}: ${qtxt(x)}`)}const ex=(shop.extras||[]).filter(x=>!x.done).map(x=>'- '+x.t);const txt=CORDER.filter(k=>g[k]).map(k=>g[k].join('\n')).concat(ex.length?['Extra\n'+ex.join('\n')]:[]).join('\n\n');navigator.clipboard?.writeText(txt).then(()=>{b.textContent='Kopiert'},()=>{b.textContent='Kopieren nicht möglich'})}
   else if(b.id==='newr')openRecipe();
   else if(b.dataset.edit)openRecipe(rById(b.dataset.edit));
   else if(b.id==='addi')$('#ings').insertAdjacentHTML('beforeend',ingRow());
@@ -497,13 +517,14 @@ async function poll(){if(pending)return;
 document.addEventListener('focusout',()=>setTimeout(()=>{if(stale&&!typing()){stale=false;render()}},50));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
 (async()=>{
+  if(/\/einkauf\/?$/.test(location.pathname)&&!location.hash)history.replaceState(null,'','#einkauf');
   try{CFG=await api('GET','api/config')}catch(e){msg('Einstellungen nicht erreichbar: '+e.message)}
   const used=new Set();
   PEOPLE=(CFG.personen||[]).map(p=>{let id=String(p.name||'p').toLowerCase().replace(/[^a-z0-9äöüß]+/g,'-').slice(0,30)||'p';while(used.has(id))id+='-';used.add(id);return{id,n:String(p.name||''),kid:!!p.kind,veg:!!p.vegetarisch,rules:parseRules(p.muster)}});
   const tage=String(CFG.tage||'mo,di,mi,do').toLowerCase().split(',').map(s=>s.trim().slice(0,2));
   DAYS=ALLDAYS.map((d,i)=>[...d,i]).filter(d=>tage.includes(d[0]));if(!DAYS.length)DAYS=ALLDAYS.slice(0,4).map((d,i)=>[...d,i]);
   initials();ki=!!CFG.ki;const u=String(CFG.user||'').toLowerCase();me=(PEOPLE.find(p=>u&&(u===p.n.toLowerCase()||u.startsWith(p.n.toLowerCase())))||{}).id||'';
-  derive();render();await poll();setInterval(()=>{if(!document.hidden)poll()},5000)})();
+  derive();render();keepAwake();await poll();setInterval(()=>{if(!document.hidden)poll()},5000)})();
 }
 </script>
 </body>

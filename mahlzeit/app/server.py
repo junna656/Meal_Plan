@@ -167,6 +167,23 @@ def fmt_q(q, u):
     return f"{num(math.ceil(q - 0.05) if u == 'Stk' else math.ceil(q * 2) / 2)} {u}"
 
 
+def stem(n):
+    """Wie in der Weboberfläche: gleiche Zutaten zusammenfassen."""
+    s = re.sub(r"[^a-z0-9äöüß]+", " ", str(n).lower()).strip()
+    return "-".join(re.sub(r"(en|n|e|s)$", "", w) if len(w) > 4 else w for w in s.split())
+
+
+UORDER = ["Stk", "g", "ml", "Pck", "Bund", "EL", "TL"]
+
+
+def qtxt(qs):
+    qs = dict(qs)
+    if qs.get("EL") and qs.get("TL"):
+        qs["EL"] += qs.pop("TL") / 3
+    order = sorted(qs.items(), key=lambda i: UORDER.index(i[0]) if i[0] in UORDER else 99)
+    return " + ".join(fmt_q(q, u) for u, q in order)
+
+
 SHOP_WINDOW = [(-1, "sa"), (-1, "so"), (0, "mo"), (0, "di"), (0, "mi")]  # Samstagseinkauf: Sa+So davor, Mo–Mi der Planwoche
 
 
@@ -222,11 +239,11 @@ def week_summary(week_id):
             q = float(x.get("q") or 0) * n
             if q <= 0:
                 continue
-            key = re.sub(r"[^a-z0-9äöüß|]+", "-", f"{x.get('n')}|{x.get('u')}".lower())
-            e = items.setdefault(key, {"n": x.get("n"), "u": x.get("u"), "q": 0.0})
-            e["q"] += q
+            key = stem(x.get("n")) or "x"
+            e = items.setdefault(key, {"n": str(x.get("n")).strip(), "qs": {}})
+            e["qs"][x.get("u")] = e["qs"].get(x.get("u"), 0.0) + q
     checked = shop.get("checked") or {}
-    todo = [f"{e['n']} ({fmt_q(e['q'], e['u'])})" for k, e in sorted(items.items(), key=lambda i: str(i[1]['n']).lower())
+    todo = [f"{e['n']} ({qtxt(e['qs'])})" for k, e in sorted(items.items(), key=lambda i: str(i[1]['n']).lower())
             if not checked.get(k)]
     todo += [x.get("t") for x in shop.get("extras") or [] if not x.get("done") and x.get("t")]
     return lines, todo
@@ -276,8 +293,10 @@ def saturday_send():
             added = add_todo(o["einkaufsliste"], todo)
         except Exception as e:
             print("Einkaufsliste fehlgeschlagen:", e, flush=True)
-    panel = "/" + os.environ.get("HOSTNAME", "").replace("-", "_") if os.environ.get("HOSTNAME") else "/"
-    msg = "Plan Sa bis Mi:\n" + "\n".join(lines) + (f"\n{added} Dinge auf der Einkaufsliste." if added else "")
+    panel = ("/" + os.environ.get("HOSTNAME", "").replace("-", "_") if os.environ.get("HOSTNAME") else "") + "/einkauf"
+    msg = "Plan Sa bis Mi:\n" + "\n".join(lines) + (
+        f"\n{added} Dinge auf der HA-Einkaufsliste." if added else
+        f"\n{len(todo)} Dinge im Einkauf – antippen öffnet die Liste." if todo else "")
     for svc in o.get("benachrichtigen", []):
         svc = str(svc).removeprefix("notify.")
         try:
@@ -494,7 +513,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlparse(self.path)
-        if url.path in ("/", "/index.html"):
+        if url.path in ("/", "/index.html", "/einkauf", "/einkauf/"):
             data = (WWW / "index.html").read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
