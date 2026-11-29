@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.16.0
+- Einkaufsliste ist nicht mehr an die Planwoche gebunden: eine durchgehende Liste, egal welche Woche angezeigt wird.
+- Zeitraum nach Wochentag: Samstag und Sonntag bis zum nächsten Mittwoch, Montag bis Freitag bis zum Freitag (Gerichte für Do und Fr kommen ab Montag dazu). Offenes bleibt stehen.
+- Abgehakt wird je Abend: Gekauftes verschwindet, sobald der Abend vorbei ist; kommt später ein Gericht mit derselben Zutat dazu, erscheint nur die neue Menge offen.
+- Eigene Einträge bleiben bis zum Abhaken und verschwinden am Tag danach.
+- Haken und offene eigene Einträge aus den bisherigen Wochenlisten werden übernommen.
+
 ## 1.15.0
 - Eigene Dinge hinzufügen: Eingabefeld oben im Einkauf, mehrere auf einmal mit Komma („Milch, 2 Brot“), doppelte offene Einträge werden ignoriert.
 - Eigene Einträge erscheinen im passenden Supermarkt-Bereich (markiert mit „eigenes“, ✕ zum Löschen), auch beim Kopieren der Liste.

@@ -193,8 +193,8 @@ def week_of(monday):
 
 
 def week_summary(week_id):
-    """Plan-Übersicht Sa–Mi und offene Einkaufsposten für den Samstagseinkauf vor der Planwoche
-    (wie in der Weboberfläche gerechnet). Do und Fr kommen bewusst auf keine Liste."""
+    """Plan-Übersicht Sa–Mi und offene Posten der durchgehenden Einkaufsliste für diese Tage
+    (wie in der Weboberfläche gerechnet)."""
     o = load_options()
     ppl = people(o)
     y, w = week_id.split("-W")
@@ -202,7 +202,8 @@ def week_summary(week_id):
     docs = state["docs"]
     recipes = {p[8:]: d for p, d in docs.items() if p.startswith("recipes/")}
     by_name = {str(d.get("name", "")).lower(): d for d in recipes.values()}
-    shop = docs.get(f"shop/{week_id}") or {}
+    shop = docs.get("shop/liste") or {}
+    bought = shop.get("bought") or {}
     kid = float(o.get("kinderportion") or 0.6)
     tage = [t.strip()[:2] for t in str(o.get("tage", "mo,di,mi,do")).lower().split(",")]
     lines, items = [], {}
@@ -210,6 +211,7 @@ def week_summary(week_id):
         if k not in tage:
             continue
         m = monday + timedelta(days=7 * wk)
+        iso = (m + timedelta(days=ORDER.index(k))).isoformat()
         day = ((docs.get(f"plans/{week_of(m)}") or {}).get("days") or {}).get(k) or {}
         if day.get("off"):
             lines.append(f"{DAYNAMES[k]}: kein Abendessen")
@@ -240,11 +242,11 @@ def week_summary(week_id):
             if q <= 0:
                 continue
             key = stem(x.get("n")) or "x"
+            if bought.get(f"{iso}|{key}"):
+                continue
             e = items.setdefault(key, {"n": str(x.get("n")).strip(), "qs": {}})
             e["qs"][x.get("u")] = e["qs"].get(x.get("u"), 0.0) + q
-    checked = shop.get("checked") or {}
-    todo = [f"{e['n']} ({qtxt(e['qs'])})" for k, e in sorted(items.items(), key=lambda i: str(i[1]['n']).lower())
-            if not checked.get(k)]
+    todo = [f"{e['n']} ({qtxt(e['qs'])})" for k, e in sorted(items.items(), key=lambda i: str(i[1]['n']).lower())]
     todo += [x.get("t") for x in shop.get("extras") or [] if not x.get("done") and x.get("t")]
     return lines, todo
 
@@ -542,7 +544,7 @@ class Handler(BaseHTTPRequestHandler):
                 docs = state["docs"]
                 weeks = [w for w in q.get("week", []) if re.fullmatch(r"\d{4}-W\d{2}", w)]
                 out = {p: d for p, d in docs.items()
-                       if p.startswith(("recipes/", "wishes/", "settings/"))
+                       if p.startswith(("recipes/", "wishes/", "settings/")) or p == "shop/liste"
                        or any(p in (f"plans/{w}", f"shop/{w}") for w in weeks)}
                 self.send_json({"rev": state["rev"], "docs": out})
         else:

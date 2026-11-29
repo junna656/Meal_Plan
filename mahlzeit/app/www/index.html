@@ -156,7 +156,7 @@ const TYPES={all:'für alle',meat:'Fleisch',veg:'veg. Ersatz'};
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nf=n=>n.toLocaleString('de-DE',{maximumFractionDigits:1});
-let docs={},recipes=[],plan={days:{}},prevPlan={days:{}},shop={checked:{},extras:[]},settings={kidFactor:0.6};
+let docs={},recipes=[],plan={days:{}},prevPlan={days:{}},shop={bought:{},extras:[]},settings={kidFactor:0.6};
 let rev='',pending=0,stale=false,loaded=false;
 let wishes=[],ki=false,ideas=[],ideaMsg='',busy=false,pendingWish=null;
 
@@ -268,20 +268,33 @@ function suggest(k,taken){
 
 // ---- Einkauf ----
 function fmtQ(q,u){if(u==='g'||u==='ml'){const v=q<50?Math.ceil(q/5)*5:Math.ceil(q/10)*10;return v>=1000?nf(v/1000)+(u==='g'?' kg':' l'):v+' '+u}return nf(u==='Stk'?Math.ceil(q-0.05):Math.ceil(q*2)/2)+' '+u}
-// Samstagseinkauf vor der Planwoche: Sa+So der Woche davor, Mo–Mi der Planwoche. Do und Fr kauft ihr frisch.
-const SHOP_WIN=[[-1,'sa'],[-1,'so'],[0,'mo'],[0,'di'],[0,'mi']];
-const shopDays=()=>SHOP_WIN.filter(([,k])=>DAYS.some(d=>d[0]===k)).map(([w,k])=>{const m=w?add(mon,-7):mon,P=w?prevPlan:plan,d=ALLDAYS.find(x=>x[0]===k);return{k,name:d[1],m,P,date:add(m,ALLDAYS.indexOf(d))}});
+// Durchgehende Einkaufsliste, unabhängig von der angezeigten Woche:
+// Sa/So bis zum nächsten Mittwoch, Mo–Fr bis Freitag. Gekauftes gilt je Abend und verschwindet, wenn der Abend vorbei ist.
+const isoD=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const day0=()=>{const n=new Date();return new Date(n.getFullYear(),n.getMonth(),n.getDate())};
+function shopEnd(t=day0()){const wd=(t.getDay()+6)%7;return add(t,wd>=5?9-wd:4-wd)}
+function shopDays(){const t=day0(),e=shopEnd(t),out=[];
+  for(let d=t;d<=e;d=add(d,1)){const i=(d.getDay()+6)%7,[k,name]=ALLDAYS[i];if(!DAYS.some(x=>x[0]===k))continue;
+    const m=mondayOf(d);out.push({k,name,m,P:{days:{},...(docs['plans/'+wid(m)]||{})},date:d,iso:isoD(d)})}
+  return out}
 // Gleiche Zutaten zusammenfassen: Groß-/Kleinschreibung und Pluralendung; EL und TL zusammen.
 const stem=n=>String(n).toLowerCase().replace(/[^a-z0-9äöüß]+/g,' ').trim().split(' ').map(w=>w.length>4?w.replace(/(en|n|e|s)$/,''):w).join('-');
 function mergeUnits(qs){const o={...qs};if(o.EL&&o.TL){o.EL+=o.TL/3;delete o.TL}return o}
 const UORDER=['Stk','g','ml','Pck','Bund','EL','TL'];
 const qtxt=x=>Object.entries(mergeUnits(x.qs)).sort((a,b)=>UORDER.indexOf(a[0])-UORDER.indexOf(b[0])).map(([u,q])=>fmtQ(q,u)).join(' + ');
-function shopItems(){
-  const m=new Map();
-  shopDays().forEach(({k,name,m:wm,P})=>{const r=effR(k,wm,P);if(!r)return;const p=portions(attOf(k,wm,P));
+function shopParts(){const out=[];
+  shopDays().forEach(({k,name,m:wm,P,iso})=>{const r=effR(k,wm,P);if(!r)return;const p=portions(attOf(k,wm,P));
     for(const x of r.ing||[]){const n=x.t==='meat'?(hasAlt(r)?p.meat:p.tot):x.t==='veg'?p.veg:p.tot;const q=(+x.q||0)*n;if(q<=0)continue;
-      const key=stem(x.n)||'x';const e=m.get(key)||{key,n:String(x.n).trim(),qs:{},days:new Set()};e.qs[x.u]=(e.qs[x.u]||0)+q;e.days.add(name.slice(0,2));m.set(key,e)}});
+      const st=stem(x.n)||'x';out.push({st,ck:iso+'|'+st,n:String(x.n).trim(),u:x.u,q,day:name.slice(0,2)})}});
+  return out}
+// Zeilen: offene und gekaufte Mengen derselben Zutat getrennt
+function shopItems(){const m=new Map(),b=shop.bought||{};
+  for(const x of shopParts()){const got=!!b[x.ck],key=x.st+(got?'~':'');const e=m.get(key)||{key,n:x.n,qs:{},days:new Set(),cks:new Set(),done:got};
+    e.qs[x.u]=(e.qs[x.u]||0)+x.q;e.days.add(x.day);e.cks.add(x.ck);m.set(key,e)}
   return[...m.values()].sort((a,b)=>a.n.localeCompare(b.n,'de'))}
+const exVisible=x=>!x.done||(x.doneAt||0)>=day0().getTime();
+function saveShop(){const t=isoD(day0()),b={};for(const[k,v]of Object.entries(shop.bought||{}))if(v&&k.slice(0,10)>=t)b[k]=true;
+  shop={bought:b,extras:(shop.extras||[]).filter(exVisible)};save('shop/liste',shop);render()}
 const CATS=[
  ['tk','Tiefkühl','ti-snowflake',/tiefkühl|\btk\b|gefroren/],
  ['kons','Konserven und Gläser','ti-bottle',/dose|konserve|glas\b|passiert|tomatenmark|kokosmilch|pesto/],
@@ -298,13 +311,13 @@ let doneOpen=false,wakeLock=null;
 const shopRow=(x,ch)=>`<li class="${ch?'done':''}"><input type="checkbox" id="c-${esc(x.key)}" data-ck="${esc(x.key)}"${ch?' checked':''}><label for="c-${esc(x.key)}">${esc(x.n)} <span class="from">${esc([...x.days].join(', '))}</span><span class="q">${esc(qtxt(x))}</span></label></li>`;
 const exRow=x=>`<li class="${x.done?'done':''}"><input type="checkbox" id="e-${esc(x.id)}" data-ex="${esc(x.id)}"${x.done?' checked':''}><label for="e-${esc(x.id)}">${esc(x.t)} <span class="from">eigenes</span></label><button data-exdel="${esc(x.id)}" aria-label="Entfernen">✕</button></li>`;
 function renderShop(){
-  const it=shopItems(),ch=shop.checked||{},ex=shop.extras||[];
-  const openIt=it.filter(x=>!ch[x.key]),doneIt=it.filter(x=>ch[x.key]),openEx=ex.filter(x=>!x.done),doneEx=ex.filter(x=>x.done);
+  const it=shopItems(),ex=(shop.extras||[]).filter(exVisible);
+  const openIt=it.filter(x=>!x.done),doneIt=it.filter(x=>x.done),openEx=ex.filter(x=>!x.done),doneEx=ex.filter(x=>x.done);
   const total=it.length+ex.length,done=doneIt.length+doneEx.length,open=total-done;
-  const sd=shopDays(),win=sd.length?`${sd[0].name.slice(0,2)}, ${dfmt(sd[0].date)} bis ${sd[sd.length-1].name.slice(0,2)}, ${dfmt(sd[sd.length-1].date)}`:'–';
+  const sd=shopDays(),win=sd.length?(sd.length>1?`${sd[0].name.slice(0,2)}, ${dfmt(sd[0].date)} bis ${sd[sd.length-1].name.slice(0,2)}, ${dfmt(sd[sd.length-1].date)}`:`${sd[0].name}, ${dfmt(sd[0].date)}`):'–';
   const g={};for(const x of openIt){const c=catOf(x.n);(g[c[0]]=g[c[0]]||{c,xs:[]}).xs.push(shopRow(x,false))}
   for(const x of openEx){const c=catOf(x.t);(g[c[0]]=g[c[0]]||{c,xs:[]}).xs.push(exRow(x))}
-  $('#v-einkauf').innerHTML=`<p class="note">Samstagseinkauf am ${dfmt(add(mon,-2))} für ${win}, Mengen nach den Personen am Tisch. Donnerstag und Freitag kauft ihr frisch.</p>
+  $('#v-einkauf').innerHTML=`<p class="note">Einkauf für ${win}, Mengen nach den Personen am Tisch. Am Wochenende reicht die Liste bis Mittwoch, ab Montag bis Freitag. Gekauftes verschwindet, wenn der Abend vorbei ist.</p>
   <h2>${total?(open?open+' Dinge offen':'Alles erledigt'):'Noch nichts zu kaufen'}</h2>
   ${total?`<div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}" aria-label="Fortschritt"><i style="width:${Math.round(done/total*100)}%"></i></div><p class="meta">${done} von ${total} erledigt</p>`:''}
   <form class="add" id="exf"><input id="ext" placeholder="Eigenes dazu, z. B. Milch, 2 Brot" aria-label="Eigenen Artikel hinzufügen" enterkeyhint="done" autocomplete="off"><button class="pri">Dazu</button></form>
@@ -429,7 +442,7 @@ function render(){
   const{w}=isoWeek(mon);$('#wklabel').innerHTML=`KW ${w} <small>${dfmt(mon)} – ${dfmt(add(mon,lastOff()))} · ${w%2?'ungerade':'gerade'} Woche</small>`;
   const t=tab();document.querySelectorAll('.bn a').forEach(a=>{a.classList.toggle('on',a.dataset.t===t);a.setAttribute('aria-current',a.dataset.t===t?'page':'false')});
   $('#strip').innerHTML=DAYS.map(([k,n])=>{const s=dayInfo(k).st;return `<button class="${s}" data-strip="${k}" aria-label="${n}: ${s==='s-ok'?'geplant':s==='s-vote'?'Abstimmung läuft':s==='s-warn'?'passt nicht':s==='s-off'?'kein Abendessen':'offen'}">${n.slice(0,2)}<i></i></button>`}).join('');
-  const sh=shopItems(),ch=shop.checked||{},nv=DAYS.filter(([k])=>dayInfo(k).voting).length,ns=sh.filter(x=>!ch[x.key]).length+(shop.extras||[]).filter(x=>!x.done).length,nw=wishes.filter(w=>!w.done).length;
+  const sh=shopItems(),nv=DAYS.filter(([k])=>dayInfo(k).voting).length,ns=sh.filter(x=>!x.done).length+(shop.extras||[]).filter(x=>!x.done).length,nw=wishes.filter(w=>!w.done).length;
   $('#b-woche').textContent=nv||'';$('#b-einkauf').textContent=ns||'';$('#b-rezepte').textContent=nw||'';
   for(const v of['woche','einkauf','rezepte'])$('#v-'+v).hidden=v!==t;
   renderWeek();renderShop();renderWishes();renderRecipes()}
@@ -442,8 +455,8 @@ document.addEventListener('change',e=>{const t=e.target;
   else if(t.dataset.addc){if(t.value){const k=t.dataset.addc;setDay(k,{cands:[...(dayOf(k).cands||[]),t.value]})}}
   else if(t.dataset.wplan){const w=wishes.find(x=>x.id===t.dataset.wplan);if(w&&t.value)setDay(t.value,{r:w.r})}
   else if(t.id==='kf'){settings={...settings,kidFactor:parseFloat(t.value.replace(',','.'))};save('settings/main',settings);render()}
-  else if(t.dataset.ck){shop={...shop,checked:{...shop.checked,[t.dataset.ck]:t.checked}};save('shop/'+wid(mon),shop);render()}
-  else if(t.dataset.ex){shop={...shop,extras:(shop.extras||[]).map(x=>x.id===t.dataset.ex?{...x,done:t.checked}:x)};save('shop/'+wid(mon),shop);render()}});
+  else if(t.dataset.ck){const x=shopItems().find(i=>i.key===t.dataset.ck);if(x){const b={...shop.bought};for(const c of x.cks)if(t.checked)b[c]=true;else delete b[c];shop={...shop,bought:b};saveShop()}}
+  else if(t.dataset.ex){shop={...shop,extras:(shop.extras||[]).map(x=>x.id===t.dataset.ex?{...x,done:t.checked,doneAt:t.checked?Date.now():null}:x)};saveShop()}});
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.att){const k=b.dataset.att,a=attOf(k);a[b.dataset.p]=!a[b.dataset.p];setDay(k,{att:a})}
   else if(b.dataset.txtok)setTxt(b.dataset.txtok);
@@ -464,15 +477,15 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.id==='chatsend')chatSend(b);
   else if(b.id==='ideas')getIdeas();
   else if(b.id==='impb'){let n=0;try{let v=parseJSON($('#imp').value);for(const x of(Array.isArray(v)?v:[v]).map(clean).filter(Boolean)){save('recipes/'+slug(x.name),{name:x.name,tags:x.tags,steps:x.steps,ing:x.ing});n++}$('#impm').textContent=n?n+' Rezept(e) importiert':'Nichts Brauchbares gefunden';if(n)$('#imp').value=''}catch(e){$('#impm').textContent=e.message}}
-  else if(b.id==='todo'){const ch=shop.checked||{};const items=shopItems().filter(x=>!ch[x.key]).map(x=>`${x.n} (${qtxt(x)})`).concat((shop.extras||[]).filter(x=>!x.done).map(x=>x.t));b.disabled=true;api('POST','api/todo',{items}).then(d=>{b.textContent=d.added+' Einträge übernommen'},e=>{b.disabled=false;msg(e.message)})}
+  else if(b.id==='todo'){const items=shopItems().filter(x=>!x.done).map(x=>`${x.n} (${qtxt(x)})`).concat((shop.extras||[]).filter(x=>!x.done).map(x=>x.t));b.disabled=true;api('POST','api/todo',{items}).then(d=>{b.textContent=d.added+' Einträge übernommen'},e=>{b.disabled=false;msg(e.message)})}
   else if(b.dataset.take){const x=ideas[+b.dataset.take];if(x&&!x.added){save('recipes/'+slug(x.name),{name:x.name,tags:x.tags,steps:x.steps,ing:x.ing});x.added=true;render()}}
   else if(b.dataset.wclaude)recipeFromWish(b.dataset.wclaude,b);
   else if(b.dataset.wself){const w=wishes.find(x=>x.id===b.dataset.wself);if(w){pendingWish=w.id;openRecipe({id:'',name:w.text,tags:[],steps:'',ing:[{}]})}}
   else if(b.dataset.wdel)del('wishes/'+b.dataset.wdel)
   else if(b.id==='prev'||b.id==='next'){mon=add(mon,b.id==='prev'?-7:7);rev='';derive();render();poll()}
-  else if(b.dataset.exdel){shop={...shop,extras:(shop.extras||[]).filter(x=>x.id!==b.dataset.exdel)};save('shop/'+wid(mon),shop);render()}
-  else if(b.id==='reset'){shop={...shop,checked:{},extras:(shop.extras||[]).map(x=>({...x,done:false}))};save('shop/'+wid(mon),shop);render()}
-  else if(b.id==='copy'){const ch=shop.checked||{},g={};const put=(n,l)=>{const c=catOf(n);(g[c[0]]=g[c[0]]||[c[1]]).push(l)};for(const x of shopItems().filter(x=>!ch[x.key]))put(x.n,`- ${x.n}: ${qtxt(x)}`);for(const x of(shop.extras||[]).filter(x=>!x.done))put(x.t,'- '+x.t);const txt=CORDER.filter(k=>g[k]).map(k=>g[k].join('\n')).join('\n\n');navigator.clipboard?.writeText(txt).then(()=>{b.textContent='Kopiert'},()=>{b.textContent='Kopieren nicht möglich'})}
+  else if(b.dataset.exdel){shop={...shop,extras:(shop.extras||[]).filter(x=>x.id!==b.dataset.exdel)};saveShop()}
+  else if(b.id==='reset'){shop={...shop,bought:{},extras:(shop.extras||[]).map(x=>({...x,done:false,doneAt:null}))};saveShop()}
+  else if(b.id==='copy'){const g={};const put=(n,l)=>{const c=catOf(n);(g[c[0]]=g[c[0]]||[c[1]]).push(l)};for(const x of shopItems().filter(x=>!x.done))put(x.n,`- ${x.n}: ${qtxt(x)}`);for(const x of(shop.extras||[]).filter(x=>!x.done))put(x.t,'- '+x.t);const txt=CORDER.filter(k=>g[k]).map(k=>g[k].join('\n')).join('\n\n');navigator.clipboard?.writeText(txt).then(()=>{b.textContent='Kopiert'},()=>{b.textContent='Kopieren nicht möglich'})}
   else if(b.id==='newr')openRecipe();
   else if(b.dataset.edit)openRecipe(rById(b.dataset.edit));
   else if(b.id==='addi')$('#ings').insertAdjacentHTML('beforeend',ingRow());
@@ -482,7 +495,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.id==='rdelyes'){del('recipes/'+$('#rf').dataset.id);closeR()}});
 document.addEventListener('input',e=>{if(e.target.id==='rq'){q=e.target.value;const pos=e.target.selectionStart;renderRecipes();const n=$('#rq');n.focus();try{n.setSelectionRange(pos,pos)}catch(_){}}});
 document.addEventListener('submit',e=>{e.preventDefault();
-  if(e.target.id==='exf'){const have=new Set((shop.extras||[]).filter(x=>!x.done).map(x=>x.t.toLowerCase()));const vs=$('#ext').value.split(/[,;\n]/).map(x=>x.trim().slice(0,100)).filter(x=>x&&!have.has(x.toLowerCase()));if(!vs.length){$('#ext').value='';return}const t0=Date.now();shop={...shop,extras:[...(shop.extras||[]),...vs.map((t,i)=>({id:(t0+i).toString(36),t,done:false}))]};save('shop/'+wid(mon),shop);render();$('#ext').focus()}
+  if(e.target.id==='exf'){const have=new Set((shop.extras||[]).filter(x=>!x.done).map(x=>x.t.toLowerCase()));const vs=$('#ext').value.split(/[,;\n]/).map(x=>x.trim().slice(0,100)).filter(x=>x&&!have.has(x.toLowerCase()));if(!vs.length){$('#ext').value='';return}const t0=Date.now();shop={...shop,extras:[...(shop.extras||[]),...vs.map((t,i)=>({id:(t0+i).toString(36),t,done:false}))]};saveShop();$('#ext').focus()}
   if(e.target.id==='rf'){
     const ing=[...document.querySelectorAll('#ings .ing')].map(r=>({n:r.querySelector('.n').value.trim(),q:parseFloat(r.querySelector('.q').value)||0,u:r.querySelector('.u').value,t:r.querySelector('.t').value})).filter(x=>x.n);
     const src=($('#rl')?.value||$('#rf').dataset.src||'').trim();
@@ -508,10 +521,14 @@ function derive(){
   wishes=all.filter(([p])=>p.startsWith('wishes/')).map(([p,d])=>({id:p.slice(7),...d})).sort((a,b)=>String(a.at).localeCompare(String(b.at)));
   settings={kidFactor:+CFG.kinderportion||0.6};
   plan={days:{},...(get('plans/'+wid(mon))||{})};prevPlan={days:{},...(get('plans/'+wid(add(mon,-7)))||{})};
-  shop={checked:{},extras:[],...(get('shop/'+wid(mon))||{})}}
+  const L=get('shop/liste');
+  if(L)shop={bought:{},extras:[],...L};
+  else{// Übernahme aus den alten Wochenlisten: Haken und offene eigene Einträge
+    const old=all.filter(([p])=>/^shop\/\d{4}-W\d{2}$/.test(p)).map(([,d])=>d),ck=new Set(old.flatMap(d=>Object.keys(d.checked||{}).filter(k=>d.checked[k])));
+    shop={bought:{},extras:old.flatMap(d=>(d.extras||[]).filter(x=>!x.done))};for(const x of shopParts())if(ck.has(x.st))shop.bought[x.ck]=true}}
 const typing=()=>{const a=document.activeElement;return $('#ov').classList.contains('on')||(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))};
 async function poll(){if(pending)return;
-  try{const d=await api('GET',`api/state?since=${rev}&week=${wid(mon)}&week=${wid(add(mon,-7))}`);if(pending)return;
+  try{const d=await api('GET',`api/state?since=${rev}&`+[...new Set([mon,add(mon,-7),mondayOf(day0()),mondayOf(shopEnd())].map(wid))].map(w=>'week='+w).join('&'));if(pending)return;
     if(!loaded){loaded=true;msg('')}
     if(!d.same){rev=String(d.rev);docs=d.docs||{};derive();if(typing())stale=true;else render()}}
   catch(e){msg('Keine Verbindung zum Mahlzeit-Planer.')}}
