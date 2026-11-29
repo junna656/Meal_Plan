@@ -146,6 +146,12 @@ main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 .rr .wp{flex-basis:100%;padding:0 0 12px}.rr .wp select{background:var(--bg)}
 .lt{font:400 16px/1 "Young Serif",Georgia,serif;color:var(--tom);margin:16px 0 4px}
 .rstat{font-size:14px;color:var(--soft);margin:-4px 0 4px}
+.vh{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:18px}
+.f h3{font:400 19px/1.2 "Young Serif",Georgia,serif;margin:18px 0 6px}.vh h3{margin:0}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}.seg button{border-radius:0;min-height:38px;font-size:14px;font-weight:600;background:transparent;color:var(--soft)}.seg button.on{background:var(--ink);color:var(--bg)}
+.vi{list-style:none;padding:0;margin:0}.vi li{display:flex;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:16px}
+.vq{flex:none;width:5.5em;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.vs{white-space:pre-wrap;line-height:1.55}
 @media(max-width:360px){.dn{width:52px;font-size:18px}.av{margin-left:64px}}
 @media(prefers-reduced-motion:no-preference){.day,.rc,.list li{animation:in .25s ease both}@keyframes in{from{opacity:0;transform:translateY(4px)}}}
 </style>
@@ -397,7 +403,7 @@ function renderRecipes(){
     const kind=!hasMeat(x)?'<span class="v">vegetarisch</span>':hasAlt(x)?'<span class="v">Veggie-Variante</span>':'<span>Fleisch</span>';
     const tg=(x.tags||[]).slice(0,3).map(esc).join(', ');
     return `<div class="rr${ws.length?' wished':''}${op?' open':''}">
-    <button class="rb" data-edit="${esc(x.id)}" aria-label="${esc(x.name)} öffnen"><span class="rn">${esc(x.name)}</span>
+    <button class="rb" data-view="${esc(x.id)}" aria-label="${esc(x.name)} ansehen"><span class="rn">${esc(x.name)}</span>
      <span class="rm">${kind}${tg?`<span>${tg}</span>`:''}${useText(x.id).map(t=>`<span>${t}</span>`).join('')}</span>
      ${ws.length?`<span class="rm" style="color:var(--tom);font-weight:600"><span><i class="ti ti-heart" aria-hidden="true"></i> ${ws.map(wishTag).join(', ')}</span></span>`:''}</button>
     <button class="hrt${ws.length?' on':''}" data-wopen="${esc(x.id)}" aria-expanded="${op}" aria-label="${op?'Wünsche schließen':ws.length?ws.length+' Wünsche – bearbeiten':'Wünschen'}"><i class="ti ${op?'ti-x':ws.length?'ti-heart-filled':'ti-heart'}" aria-hidden="true"></i>${ws.length&&!op?`<span>${ws.length}</span>`:''}</button>
@@ -430,7 +436,7 @@ function renderRecipes(){
   <div class="tiles" style="margin-top:10px">${ideas.map((x,i)=>`<div class="tile idea2"><div class="tn" style="padding:12px 12px 0">${esc(x.name)}</div><p class="meta" style="padding:0 12px;margin:4px 0">${esc(x.why)}</p>
    <div class="row" style="padding:0 12px 12px"><button data-take="${i}"${x.added?' disabled':''}>${x.added?'Gespeichert':'Übernehmen'}</button></div></div>`).join('')}</div>`:''}
   <details class="note" style="margin-top:18px"><summary>Rezepte als Text importieren</summary><p>Ein JSON-Rezept oder eine Liste davon einfügen, z. B. von Claude erstellt.</p><textarea id="imp" style="width:100%;min-height:120px" aria-label="Rezept-JSON"></textarea><button id="impb">Importieren</button> <span id="impm"></span></details>
-  <p class="note" style="margin-top:18px">Rezept antippen zum Ansehen und Bearbeiten, Herz zum Wünschen. Gezählt wird, wie oft ein Rezept an vergangenen Abenden auf dem Plan stand. Wünsche kommen bei „Vorschlag“ und „Leere Abende füllen“ zuerst dran, danach bevorzugt, was lange nicht gekocht wurde; Wünsche für einen Tag landen dort in der Abstimmung.</p>`}
+  <p class="note" style="margin-top:18px">Rezept antippen zum Ansehen, dort „Bearbeiten“ zum Ändern; Herz zum Wünschen. Gezählt wird, wie oft ein Rezept an vergangenen Abenden auf dem Plan stand. Wünsche kommen bei „Vorschlag“ und „Leere Abende füllen“ zuerst dran, danach bevorzugt, was lange nicht gekocht wurde; Wünsche für einen Tag landen dort in der Abstimmung.</p>`}
 function ingRow(x={}){return `<div class="ing"><input class="n" placeholder="Zutat" value="${esc(x.n)}" aria-label="Zutat"><input class="q" type="number" step="any" min="0" placeholder="Menge" value="${esc(x.q)}" aria-label="Menge"><select class="u" aria-label="Einheit">${UNITS.map(u=>`<option${u===x.u?' selected':''}>${u}</option>`).join('')}</select><select class="t" aria-label="Art">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}"${k===(x.t||'all')?' selected':''}>${v}</option>`).join('')}</select><button type="button" class="del" aria-label="Zeile löschen">✕</button></div>`}
 function openRecipe(r){
   r=r||{id:'',name:'',tags:[],steps:'',ing:[{}]};
@@ -448,7 +454,25 @@ function openRecipe(r){
   <p class="meta">Änderungen landen im Formular – gespeichert wird erst mit „Speichern“.</p>`:''}
   <div class="bar"><button class="pri" type="submit">Speichern</button><button type="button" id="cancel">Abbrechen</button>${r.id?'<button type="button" id="rdel" style="margin-left:auto;color:var(--tom)">Löschen</button>':''}</div>
   <p class="warn" id="rdelq" hidden>Wirklich löschen? <button type="button" id="rdelyes">Ja, löschen</button></p>`;
-  chat=[];$('#rf').dataset.id=r.id;$('#rf').dataset.src=r.src||'';$('#ov').classList.add('on');$('#rn').focus()}
+  chat=[];$('#rf').dataset.view='';$('#rf').dataset.id=r.id;$('#rf').dataset.src=r.src||'';$('#ov').classList.add('on');$('#rn').focus()}
+// Leseansicht: erst ansehen, Bearbeiten über eigenen Knopf
+let vAll=LS('vall','')==='1';
+function viewRecipe(r){if(!r)return;
+  const p=portions(Object.fromEntries(PEOPLE.map(x=>[x.id,true]))),fam=vAll&&p.tot>0;
+  const ing=(r.ing||[]).map(x=>{const n=!fam?1:x.t==='meat'?(hasAlt(r)?p.meat:p.tot):x.t==='veg'?p.veg:p.tot,q=(+x.q||0)*n;
+    if(fam&&x.q&&q<=0)return'';
+    return `<li><span class="vq">${q>0?esc(fam?fmtQ(q,x.u):nf(q)+' '+x.u):''}</span><span>${esc(x.n)}${x.t==='meat'?' <span class="tag">Fleisch</span>':x.t==='veg'?' <span class="tag v">veg. Ersatz</span>':''}</span></li>`}).join('');
+  const kind=!hasMeat(r)?'<span class="tag v">vegetarisch</span>':hasAlt(r)?'<span class="tag v">Veggie-Variante</span>':'<span class="tag">Fleisch</span>';
+  $('#rf').innerHTML=`<h2 style="margin-top:0">${esc(r.name)}</h2>
+  <p class="rstat">${useText(r.id).join(' · ')}</p>
+  <div>${kind}${(r.tags||[]).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>
+  ${r.src&&/^https:\/\//.test(r.src)?`<p class="meta" style="margin:8px 0 0"><a href="${esc(r.src)}" target="_blank" rel="noopener" style="color:var(--tom)">Original-Rezept öffnen</a></p>`:''}
+  <div class="vh"><h3>Zutaten</h3>${p.tot>0?`<div class="seg" role="group" aria-label="Mengen"><button type="button" data-vall="0" aria-pressed="${!fam}" class="${fam?'':'on'}">1 Portion</button><button type="button" data-vall="1" aria-pressed="${fam}" class="${fam?'on':''}">Alle (${nf(p.tot)})</button></div>`:''}</div>
+  ${fam?`<p class="meta" style="margin:0 0 4px">Für alle ${PEOPLE.length} am Tisch${p.veg&&hasMeat(r)?`, Fleisch nur für ${nf(p.meat)} Portionen`:''}.</p>`:'<p class="meta" style="margin:0 0 4px">Pro Erwachsenenportion.</p>'}
+  <ul class="vi">${ing||'<li>Keine Zutaten eingetragen.</li>'}</ul>
+  <h3>Zubereitung</h3><div class="vs">${esc(r.steps||'').trim()||'<span class="meta">Keine Zubereitung eingetragen.</span>'}</div>
+  <div class="bar"><button type="button" class="pri" data-edit="${esc(r.id)}"><i class="ti ti-pencil" aria-hidden="true"></i> Bearbeiten</button><button type="button" id="cancel">Schließen</button></div>`;
+  $('#rf').dataset.id=r.id;$('#rf').dataset.view=r.id;$('#ov').classList.add('on');$('#ov').scrollTop=0;$('#rf').querySelector('#cancel').focus({preventScroll:true})}
 const closeR=()=>{$('#ov').classList.remove('on');pendingWish=null};
 const slug=n=>String(n).toLowerCase().replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue').replace(/ß/g,'ss').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)+'-'+Date.now().toString(36);
 
@@ -556,6 +580,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.id==='reset'){shop={...shop,bought:{},extras:(shop.extras||[]).map(x=>({...x,done:false,doneAt:null}))};saveShop()}
   else if(b.id==='copy'){const g={};const put=(n,l)=>{const c=catOf(n);(g[c[0]]=g[c[0]]||[c[1]]).push(l)};for(const x of shopItems().filter(x=>!x.done))put(x.n,`- ${x.n}: ${qtxt(x)}`);for(const x of(shop.extras||[]).filter(x=>!x.done))put(x.t,'- '+x.t);const txt=CORDER.filter(k=>g[k]).map(k=>g[k].join('\n')).join('\n\n');navigator.clipboard?.writeText(txt).then(()=>{b.textContent='Kopiert'},()=>{b.textContent='Kopieren nicht möglich'})}
   else if(b.id==='newr')openRecipe();
+  else if(b.dataset.view)viewRecipe(rById(b.dataset.view));
+  else if(b.dataset.vall){vAll=b.dataset.vall==='1';LSset('vall',vAll?'1':'0');viewRecipe(rById($('#rf').dataset.view))}
   else if(b.dataset.edit)openRecipe(rById(b.dataset.edit));
   else if(b.id==='addi')$('#ings').insertAdjacentHTML('beforeend',ingRow());
   else if(b.classList.contains('del'))b.closest('.ing').remove();
