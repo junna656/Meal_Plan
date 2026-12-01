@@ -524,9 +524,15 @@ def _get_page(url):
     req = urllib.request.Request(url, headers={
         "User-Agent": "Mozilla/5.0 (Mahlzeit-Planer; Home Assistant)",
         "Accept": "text/html,application/xhtml+xml", "Accept-Language": "de,en;q=0.8"})
-    with opener.open(req, timeout=20) as resp:
-        raw = resp.read(3_000_000)
-        charset = resp.headers.get_content_charset() or "utf-8"
+    try:
+        with opener.open(req, timeout=20) as resp:
+            raw = resp.read(3_000_000)
+            charset = resp.headers.get_content_charset() or "utf-8"
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403, 429, 503):
+            raise ValueError(f"Diese Seite lässt keinen automatischen Abruf zu (Fehler {e.code}). Bitte den "
+                             "Rezepttext auf der Seite kopieren und unten bei „Rezepttext einfügen“ einfügen.") from None
+        raise ValueError(f"Die Seite meldet Fehler {e.code}.") from None
     return raw.decode(charset, errors="replace")
 
 

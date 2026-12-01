@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.21.1
+- „Rezept aus Link übernehmen“: Blockiert eine Seite den automatischen Abruf (Fehler 401/403/429/503), erscheint statt „Fehler 401“ ein verständlicher Hinweis, und das Feld „Rezepttext einfügen“ öffnet sich direkt.
+
 ## 1.21.0
 - Rezept aus Screenshots: Im Rezeptformular unter „Rezepttext oder Screenshots einfügen“ bis zu 6 Bilder wählen (z. B. Zutatenliste aus einem Instagram-Video), optional zusammen mit Text. Die KI liest Zutaten, Mengen und Schritte ab.
 - Neue Einstellung „OpenRouter-Modell für Screenshots“ für ein Modell, das Bilder lesen kann (z. B. google/gemini-2.5-flash). Leer bleibt das normale Modell in Gebrauch.
